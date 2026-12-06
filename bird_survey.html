@@ -226,6 +226,28 @@
   .map-full .leaflet-bottom{margin-bottom:calc(env(safe-area-inset-bottom, 0px) + var(--tools-h, 0px));}
   .north-needle{display:inline-block; line-height:1.05; font-size:13px; font-weight:700; transition:transform .15s;}
 
+  /* ---------- 下書き帳（v248）。画面いっぱいの層。上に道具の帯、その下が地図か白紙 ---------- */
+  #skWrap{position:fixed; inset:0; z-index:1000; display:flex; flex-direction:column; background:var(--bg);}
+  #skBar{display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 8px;
+    padding-top:calc(6px + env(safe-area-inset-top, 0px)); padding-left:calc(8px + env(safe-area-inset-left, 0px)); padding-right:calc(8px + env(safe-area-inset-right, 0px));
+    background:var(--panel); border-bottom:1px solid var(--line); flex:0 0 auto;}
+  #skBar .sk-b{min-height:44px; padding:6px 12px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--fg); font-size:15px; font-weight:700;}
+  #skBar .sk-b.on{background:var(--accent); color:#fff; border-color:var(--accent);}
+  #skBar .sk-b:disabled{opacity:.4;}
+  #skBar .sk-sel{min-height:44px; max-width:16em; font-size:15px; border-radius:10px;}
+  #skBar .sk-gap{flex:1 1 0; min-width:4px;}
+  #skBar .sk-grp{display:inline-flex; gap:6px;}
+  #skBar .sk-sw{width:40px; height:40px; border-radius:50%; border:3px solid var(--panel); box-shadow:0 0 0 1px var(--line);}
+  #skBar .sk-sw.on{box-shadow:0 0 0 3px var(--accent);}
+  #skMap{flex:1 1 auto; position:relative; touch-action:none; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none;}
+  #skMap.sk-paper{background:#fbfaf4;}
+  #skMap .map-full-btn{display:none !important;}   /* 下書き帳は最初から画面いっぱい */
+  #skWrap.sk-erasing #skMap{cursor:cell;}
+  /* 鳴き声AIの浮きボタンは道具の帯にかからないよう左下へ */
+  body.sk-on .aifab{top:auto; bottom:calc(16px + env(safe-area-inset-bottom, 0px)); left:calc(8px + env(safe-area-inset-left, 0px)); right:auto;}
+  body.sk-on #aiPops{top:auto; bottom:calc(64px + env(safe-area-inset-bottom, 0px)); left:calc(8px + env(safe-area-inset-left, 0px)); right:auto;}
+  #skEmpty{position:absolute; inset:0; top:64px; display:flex; align-items:center; justify-content:center; z-index:1001; pointer-events:none;}
+  #skEmpty .sk-empty-in{pointer-events:auto; max-width:360px; padding:18px; background:var(--panel); border:1px solid var(--line); border-radius:14px; box-shadow:0 6px 24px rgba(0,0,0,.35);}
   /* ---------- タブレット表示（2026-11 試験版。設定で手動オン） ----------
      観察記録の地図だけを画面いっぱいの層 #tabMapLayer へ移し、入力欄を含む画面の中身（.app）は
      その場に置いたまま、地図の上に浮かぶ小窓として見せる。**入力欄は1つも動かさない**
@@ -424,7 +446,7 @@
    ============================================================ */
 
 /* ---------- バージョン（更新されたか目視で確認するための表示） ---------- */
-const APP_VERSION = 'v247（2026-11-11 声紋の拡大縮小・押しても反応しないボタンの直し）';
+const APP_VERSION = 'v248（2026-12-04 下書き帳：地図・白紙にペンで自由に書く）';
 
 /* ---------- ユーティリティ ---------- */
 const $ = (s,el=document)=>el.querySelector(s);
@@ -1615,7 +1637,7 @@ function leaveGuardOk(){
   return true;
 }
 // 閲覧専用のとき入れない画面（入力できるのに保存できない画面を作らない）
-const RO_BLOCKED_SCREENS=['obsEdit','flightEdit','surveyEdit','noteEdit','routeEdit','hypEdit',
+const RO_BLOCKED_SCREENS=['sketch','obsEdit','flightEdit','surveyEdit','noteEdit','routeEdit','hypEdit',
   'importHub','cloud','hypVerify','surveyEnd','offlineMap','repair'];
 // 閲覧の価値がある画面（資料・図鑑・ごみ箱）は開けるが、変更のボタンは出さない
 function roBtn(html){ return window.READ_ONLY ? '' : html; }
@@ -1648,13 +1670,14 @@ function render(){
   }
   if(PDFCTX){ try{ PDFCTX.doc.destroy(); }catch(e){} PDFCTX=null; } // PDF閲覧の後始末
   if(_mapTimer){ clearTimeout(_mapTimer); _mapTimer=null; }   // 前画面の地図初期化予約を取り消す
+  if(typeof sketchClose==='function') sketchClose();   // 下書き帳の見張り・地図（v248）
   if(typeof destroyMap==='function') destroyMap();   // 地図＋コンパス監視＋許可待ちをまとめて破棄
   routeLayer=null; routeLine=null; routeEndMarker=null;   // 破棄済み地図のルート描画層への参照を残さない
   // GPSインジケータ監視は画面ごとに張り直す（出しっぱなし＝電池消耗の防止）。
   // ただし調査画面内の再描画（さらに表示等）では止めない（瞬断と測位再起動の負荷を避ける）
   // 観察入力でも観察者の位置を保存に使うので、調査画面と同じくGPSを動かしたままにする
   {const _n=(STACK[STACK.length-1]||{}).name;
-   if(typeof stopGps==='function' && _n!=='survey' && _n!=='obsEdit') stopGps();}
+   if(typeof stopGps==='function' && _n!=='survey' && _n!=='obsEdit' && _n!=='sketch') stopGps();}
   // 歩行ルート記録（WALK）はここでは止めない＝観察入力などに移っても記録は継続する。停止は⏹/保存/調査終了のみ。
   // ただし記録中の調査そのものが消えていたら（同期の完全削除など）止める
   if(WALK && !DB.survey(WALK.sv)){ stopWalk(true); try{ toast('記録中の調査が削除されたためルート記録を停止しました', 4000); }catch(e){} }
@@ -2397,6 +2420,7 @@ SCREENS.survey = (u)=>{
   const actions = running ? `
     <div class="actions">
       <button type="button" class="act sm primary wide" onclick="nav('obsEdit', JSON.stringify({sv:'${u}'}))"><span class="ic">🐦</span>観察を追加</button>
+      ${layoutIsPhone()?'':roBtn(`<button type="button" class="act sm wide" onclick="nav('sketch', JSON.stringify({sv:'${u}'}))"><span class="ic">📝</span>下書き帳（ペンで自由に書く）</button>`)}
     </div>
     <details class="fold" id="foldMoreActions" ${SCREENS._actOpen?'open':''} ontoggle="SCREENS._actOpen=this.open">
       <summary><span class="lab" style="display:inline; margin:0;">その他の操作</span>
@@ -2462,6 +2486,7 @@ SCREENS.survey = (u)=>{
         <button class="btn" onclick="nav('summary','${u}')">📊 集計</button>
         <button class="btn" onclick="nav('hypotheses','${u}')">💡 仮説・検証</button>
         <button class="btn" onclick="nav('obsEdit', JSON.stringify({sv:'${u}'}))">🐦 観察を追加</button>
+        ${layoutIsPhone()?'':roBtn(`<button class="btn" onclick="nav('sketch', JSON.stringify({sv:'${u}'}))">📝 下書き帳</button>`)}
         <button class="btn" onclick="nav('routeEdit','${u}')">🧭 調査ルート</button>
         ${(s.route&&s.route.length)?roBtn(`<button class="btn" onclick="newSurveyFromRoute('${u}')">🧭 このルートで新規調査</button>`):''}
         <button class="btn" onclick="nav('surveyEdit','${u}')">✎ 調査情報を編集</button>
@@ -4588,6 +4613,451 @@ try{ if(window.visualViewport) window.visualViewport.addEventListener('resize', 
 // 引き出しの中身が変わって高さが変わったら、地図のボタンの逃がし先も合わせる
 try{ if(window.ResizeObserver){ const ro=new ResizeObserver(()=>sheetSync()); document.addEventListener('DOMContentLoaded', ()=>{ const a=document.querySelector('.app'); if(a) ro.observe(a); }); const a=document.querySelector('.app'); if(a) ro.observe(a); } }catch(e){}
 
+/* ============================================================
+   下書き帳（v248・2026-12-04 ユーザー要望「紙に書いてる感じで、地図や図面にトレースやメモを
+   なんでも書き込んでおいて、あとで紐づける。タブレットのときのみ」）。
+   段階1＝書くだけ。種名・区分は何も選ばず、地図（図面・空撮の重ねも今のまま）か白紙に
+   ペン（Apple Pencil）で書く。指は地図を動かす・拡大縮小する（「☝ 指でも描く」をオンにすると指でも描ける）。
+   手書きの文字は絵のまま残す（文字にしない。2026-12-04 ユーザー決定）。
+   - 白紙は地図の部品（Leaflet）の「座標が平面」の版で作る。地図と同じ描き方・同じ指の操作で動く
+   - 筆跡は1本ずつ {id, c:色, w:太さ, z:描いたときの拡大段, p:[[緯度,経度]...]（白紙は紙の座標）, t0, t1:書いた時刻}
+     太さは描いたときの見た目を保つ（拡大すると太く・縮小すると細く。文字が潰れないように）
+   - 置き場は専用（IndexedDB bs_sketch）。観察の記録（localStorage）とは容量を取り合わない。
+     **段階1では、バックアップ・クラウド保存・ごみ箱には入らない**（段階2・3で記録へ割り当て・書き出しを作るときに扱う）
+   - 書くたびにその1枚を丸ごと保存する（1枚は数百本の線まで想定。1本の点は間引いて減らす）
+   ============================================================ */
+const SketchDB = {
+  _open(){
+    return new Promise((res, rej)=>{
+      if(!window.indexedDB){ rej(new Error('この端末では下書きを保存できません')); return; }
+      let rq; try{ rq = indexedDB.open('bs_sketch', 1); }catch(e){ rej(e); return; }
+      rq.onupgradeneeded = ()=>{
+        const db = rq.result;
+        if(!db.objectStoreNames.contains('page')){
+          const st = db.createObjectStore('page', {keyPath:'id'});
+          st.createIndex('sv', 'sv', {unique:false});
+        }
+      };
+      rq.onsuccess = ()=>{ const db = rq.result; db.onversionchange = ()=>{ try{ db.close(); }catch(e){} }; res(db); };
+      rq.onerror = ()=>rej(rq.error);
+      rq.onblocked = ()=>rej(new Error('blocked'));
+    });
+  },
+  // 書き込みは tx.oncomplete まで待つ。失敗は例外で返す（読めないのを「無い」と取り違えない）
+  async _do(mode, fn){
+    const db = await this._open();
+    try{
+      return await new Promise((res, rej)=>{
+        const tx = db.transaction('page', mode);
+        const rq = fn(tx.objectStore('page'));
+        let reqErr = null;
+        tx.oncomplete = ()=>res(rq && rq.result !== undefined ? rq.result : undefined);
+        tx.onerror = ev=>{ reqErr = (ev && ev.target && ev.target.error) || reqErr; };
+        tx.onabort = ()=>rej(tx.error || reqErr || new Error('abort'));
+      });
+    }finally{ try{ db.close(); }catch(e){} }
+  },
+  ofSurvey(sv){ return this._do('readonly', st=>st.index('sv').getAll(sv)); },
+  put(rec){ return this._do('readwrite', st=>st.put(rec)); },
+};
+const SK_COLORS = [['#111111','黒'],['#d32f2f','赤'],['#1565c0','青'],['#2e7d32','緑'],['#ef6c00','橙']];
+const SK_WIDTHS = {'細':2.5, '太':6};
+const SK_MIN_PX = 1.2;      // これより近い点は足さない（ペンは1秒に百回以上点を出す）
+const SK_TOL_PX = 0.6;      // 間引きの許容（画面上の距離）。手書きの文字の形を崩さない細かさ
+const SK_MAX_PTS = 5000;    // 1本の点の上限（間引く前）。超えたらそこで区切って次の線にする
+const SK_ERASE_PX = 14;     // 消しゴムの当たりの半径
+let SK = null;   // 開いている下書き帳 {sv, pages, page, map, el, layers:Map, rend, color, width, tool, finger, undo, stroke, prev, touches:Set, me}
+/* 保存の列は画面をまたいで1本（閉じてすぐ開き直したとき、前の保存が終わる前に読んで古い中身で上書きし合わないように。
+   v248 監査 Critical）。中身の写しは並べた時点で取る。1件失敗しても列は止めない */
+let SK_SAVE_Q = Promise.resolve();
+function sketchEnqueue(rec){
+  const cp = JSON.parse(JSON.stringify(rec));
+  SK_SAVE_Q = SK_SAVE_Q.then(()=>SketchDB.put(cp)).catch(e=>{ try{ console.error('sketch save', e); }catch(_){}
+    toast('⚠ 下書きを保存できませんでした。空き容量を確認してください（' + (e && e.message || e) + '）', 7000); });
+  return SK_SAVE_Q;
+}
+/* 調査の画面から開く。arg は {sv, page}（page は省略可） */
+SCREENS.sketch = (arg)=>{
+  let a = {}; try{ a = (typeof arg === 'string') ? JSON.parse(arg) : (arg || {}); }catch(e){ a = {}; }
+  const s = a.sv && DB.survey(a.sv); if(!s) return SCREENS.home();
+  const sw = SK_COLORS.map(([c, n])=>`<button type="button" class="sk-sw" data-c="${c}" title="${n}" aria-label="${n}" style="background:${c}" onclick="sketchColor('${c}')"></button>`).join('');
+  return { title:'下書き帳', hideBack:true, html:`
+    <div id="skWrap">
+      <div id="skBar">
+        <button type="button" class="sk-b" onclick="goBack()">‹ 戻る</button>
+        <select id="skPageSel" class="sk-sel" onchange="sketchShow(this.value)" aria-label="下書きを選ぶ"></select>
+        <button type="button" class="sk-b" onclick="sketchNew('map')">＋🗺 地図</button>
+        <button type="button" class="sk-b" onclick="sketchNew('paper')">＋📄 白紙</button>
+        <span class="sk-gap"></span>
+        <span class="sk-grp" id="skSw">${sw}</span>
+        <button type="button" class="sk-b" id="skW" onclick="sketchWidth()">細</button>
+        <button type="button" class="sk-b" id="skEr" onclick="sketchTool()">🩹 消しゴム</button>
+        <button type="button" class="sk-b" id="skUn" onclick="sketchUndo()">↶ 戻す</button>
+        <button type="button" class="sk-b" id="skFg" onclick="sketchFinger()">☝ 指でも描く</button>
+      </div>
+      <div id="skMap"></div>
+      <div id="skEmpty" style="display:none">
+        <div class="sk-empty-in">
+          <div style="font-weight:700; margin-bottom:6px;">何に書きますか？</div>
+          <div class="small muted" style="margin-bottom:12px;">ペン（Apple Pencil）で書き、指で地図や紙を動かします。種名などは選ばずに、紙と同じように何でも書いてください。</div>
+          <button type="button" class="btn primary big" onclick="sketchNew('map')">🗺 地図に書く</button>
+          <div class="sp"></div>
+          <button type="button" class="btn big" onclick="sketchNew('paper')">📄 白紙に書く</button>
+        </div>
+      </div>
+    </div>`,
+    onMount:()=>{ sketchOpen(a.sv, a.page || ''); } };
+};
+/* 開く。前の下書き帳の後片付けは render の sketchClose が済ませている */
+async function sketchOpen(sv, pageId){
+  const gen = _navGen;
+  SK = { sv, pages:[], page:null, map:null, el:null, layers:new Map(), rend:null, color:SK_COLORS[0][0], width:'細',
+         tool:'pen', finger:false, undo:[], stroke:null, prev:null, touches:new Set(), me:null, meTimer:null, loading:true };
+  const me = SK;
+  try{ const f = localStorage.getItem('bs_sketch_finger'); SK.finger = (f === 'on'); }catch(e){}
+  document.body.classList.add('sk-on');
+  sketchBarSync();
+  if(gpsWatchId == null && typeof startGpsIndicator === 'function') startGpsIndicator();   // 地図に今いる場所を出すため
+  let pages = [];
+  try{ await SK_SAVE_Q; pages = (await SketchDB.ofSurvey(sv)) || []; }   // 前に開いたときの保存が終わってから読む
+  catch(e){ if(gen === _navGen && SK === me){ toast('下書きを読み込めませんでした（' + (e && e.message || e) + '）', 6000); } return; }
+  if(gen !== _navGen || SK !== me) return;   // 読み込み中に画面を離れた・開き直した
+  SK.loading = false;   // ここまでは新しい1枚・切り替えを受け付けない（古い読み込み結果で上書きしないように。v248 再監査 Critical）
+  SK.pages = pages.filter(p=>p && typeof p.id === 'string' && Array.isArray(p.strokes))
+    .sort((x, y)=>String(x.created_at || '').localeCompare(String(y.created_at || '')));
+  let last = ''; try{ last = localStorage.getItem('bs_sketch_last_' + sv) || ''; }catch(e){}
+  const pick = SK.pages.find(p=>p.id === pageId) || SK.pages.find(p=>p.id === last) || SK.pages[SK.pages.length - 1];
+  if(pick) sketchShow(pick.id); else sketchEmptyShow(true);
+}
+function sketchEmptyShow(on){
+  const e = document.getElementById('skEmpty'); if(e) e.style.display = on ? '' : 'none';
+  sketchPageSelSync();
+}
+/* 画面を離れるとき（render から）。地図の見張りを外し、地図を壊す */
+function sketchClose(){
+  if(!SK) return;
+  const s = SK;
+  document.body.classList.remove('sk-on');
+  if(s.stroke) sketchStrokeEnd(true);   // 書いている途中で画面が変わっても、書いた分は残す
+  if(s.page && s.map){ sketchViewKeep(); if(window.WRITE_OK && !window.READ_ONLY) sketchEnqueue(s.page); }   // 見た位置を残す
+  SK = null;
+  sketchDetach(s);
+  if(s.meTimer){ clearInterval(s.meTimer); s.meTimer = null; }
+  if(s.map){ if(typeof mapObj !== 'undefined' && s.map === mapObj) destroyMap(); else { try{ s.map.remove(); }catch(e){} } s.map = null; }
+}
+function sketchCanWrite(){
+  if(window.WRITE_OK && !window.READ_ONLY) return true;
+  toast(window.READ_ONLY ? 'このブラウザ／開き方では閲覧のみできます（書けません）' : '起動時の確認が終わるまでお待ちください', 4000);
+  return false;
+}
+/* 新しい1枚 */
+function sketchNew(kind){
+  if(!SK || SK.loading || !sketchCanWrite()) return;
+  const now = nowISO();
+  const n = SK.pages.length + 1;
+  let view = null;
+  if(kind === 'map'){
+    // 地図の1枚目の位置: 今見ている地図の下書き → 今いる場所 → この調査の記録 → 札幌
+    const cur = SK.page && SK.page.kind === 'map' && SK.map ? SK.map.getCenter() : null;
+    const fx = freshFix ? freshFix() : null;
+    if(cur) view = {lat:cur.lat, lng:cur.lng, z:SK.map.getZoom()};
+    else if(fx) view = {lat:fx.lat, lng:fx.lon, z:17};
+    else {
+      const ll = o=>validLatLon(String(o.target_latitude || ''), String(o.target_longitude || '')) ? [+o.target_latitude, +o.target_longitude]
+        : (validLatLon(String(o.latitude || ''), String(o.longitude || '')) ? [+o.latitude, +o.longitude] : null);
+      const o = DB.obsOf(SK.sv).map(ll).find(Boolean);
+      if(o) view = {lat:o[0], lng:o[1], z:16};
+      else if(lastFix) view = {lat:lastFix.lat, lng:lastFix.lon, z:16};
+      else view = {lat:43.06, lng:141.35, z:13};
+    }
+  } else view = {lat:0, lng:0, z:1};
+  const p = { id:uuid(), sv:SK.sv, kind:(kind === 'paper' ? 'paper' : 'map'), no:n, created_at:now, updated_at:now, view, strokes:[] };
+  SK.pages.push(p);
+  sketchSave(p);
+  sketchShow(p.id);
+}
+function sketchPageLabel(p){
+  const t = String(p.created_at || '');
+  let hm = ''; try{ const d = new Date(t); if(!isNaN(d)) hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }catch(e){}
+  return `${p.no || ''} ${p.kind === 'paper' ? '📄 白紙' : '🗺 地図'}${hm ? '　' + hm : ''}（${p.strokes.length}本）`;
+}
+function sketchPageSelSync(){
+  const sel = document.getElementById('skPageSel'); if(!sel || !SK) return;
+  sel.innerHTML = SK.pages.length ? SK.pages.map(p=>`<option value="${esc(p.id)}"${SK.page && SK.page.id === p.id ? ' selected' : ''}>${esc(sketchPageLabel(p))}</option>`).join('')
+    : '<option value="">（まだありません）</option>';
+  sel.disabled = !SK.pages.length;
+}
+/* 1枚を地図に出す（地図は1枚ごとに作り直す。地図と白紙で座標の仕組みが違うため） */
+function sketchShow(id){
+  if(!SK || SK.loading) return;
+  const p = SK.pages.find(x=>x.id === id); if(!p) return;
+  if(SK.stroke) sketchStrokeEnd(true);
+  // 前の1枚の見た位置を残してから壊す（保存もする。v248 再監査 Major）
+  if(SK.page && SK.map){ sketchViewKeep(); sketchSave(SK.page); }
+  sketchDetach(SK);
+  if(SK.map){ if(SK.map === mapObj) destroyMap(); else { try{ SK.map.remove(); }catch(e){} } SK.map = null; }
+  if(SK.meTimer){ clearInterval(SK.meTimer); SK.meTimer = null; }
+  SK.layers = new Map(); SK.undo = []; SK.me = null;
+  SK.page = p;
+  try{ localStorage.setItem('bs_sketch_last_' + SK.sv, p.id); }catch(e){}
+  sketchEmptyShow(false);
+  const box = document.getElementById('skMap'); if(!box) return;
+  box.classList.toggle('sk-paper', p.kind === 'paper');
+  const v = p.view || {};
+  let m;
+  if(p.kind === 'paper'){
+    m = L.map('skMap', {crs:L.CRS.Simple, rotate:false, rotateControl:false, minZoom:-3, maxZoom:6, zoomSnap:0.25, attributionControl:false, zoomControl:true})
+      .setView([Number.isFinite(v.lat) ? v.lat : 0, Number.isFinite(v.lng) ? v.lng : 0], Number.isFinite(v.z) ? v.z : 1);
+    new (L.GridLayer.extend({ createTile:function(){
+      const c = document.createElement('canvas'), s = this.getTileSize(); c.width = s.x; c.height = s.y;
+      const g = c.getContext('2d'); g.strokeStyle = 'rgba(40,80,140,.13)'; g.lineWidth = 1; g.beginPath();
+      for(let k = 0; k < s.x; k += 32){ g.moveTo(k + .5, 0); g.lineTo(k + .5, s.y); g.moveTo(0, k + .5); g.lineTo(s.x, k + .5); }
+      g.stroke(); return c; } }))({tileSize:256}).addTo(m);
+  } else {
+    const c = (validLatLon(String(v.lat), String(v.lng))) ? [v.lat, v.lng] : [43.06, 141.35];
+    m = createBaseMap('skMap', c, Number.isFinite(v.z) ? v.z : 16, {overlays:true});
+    mapObj = m;   // 地図の後片付け（図面・空撮の見張り・コンパス）を destroyMap に任せる
+    sketchMeStart();
+  }
+  SK.map = m;
+  SK.rend = L.canvas({padding:0.5});
+  p.strokes.forEach(s=>sketchDrawStroke(s));
+  m.on('zoomend', sketchWeights);
+  m.on('moveend', ()=>{ if(SK && SK.page === p){ sketchViewKeep(); } });
+  sketchAttach(m);
+  sketchBarSync();
+  setTimeout(()=>{ try{ m.invalidateSize(); }catch(e){} }, 120);
+}
+/* 見た位置を覚える（次に開いたとき同じ所から）。保存は書いたときにまとめて */
+function sketchViewKeep(){
+  if(!SK || !SK.page || !SK.map) return;
+  try{ const c = SK.map.getCenter(); SK.page.view = {lat:c.lat, lng:c.lng, z:SK.map.getZoom()}; }catch(e){}
+}
+/* 今いる場所（青い点）。GPS の最新値を3秒ごとに映す */
+function sketchMeStart(){
+  const upd = ()=>{
+    if(!SK || !SK.map || SK.page.kind !== 'map') return;
+    const fx = freshFix ? freshFix(60 * 1000) : null;
+    if(!fx){ if(SK.me){ try{ SK.me.remove(); }catch(e){} SK.me = null; } return; }
+    if(!SK.me) SK.me = L.circleMarker([fx.lat, fx.lon], {radius:7, color:'#fff', weight:2, fillColor:'#1e88e5', fillOpacity:1, interactive:false}).addTo(SK.map);
+    else SK.me.setLatLng([fx.lat, fx.lon]);
+  };
+  upd(); SK.meTimer = setInterval(upd, 3000);
+}
+/* 線の太さ: 描いたときの拡大段 z での見た目を保つ */
+function sketchWeightOf(s){
+  const z = SK && SK.map ? SK.map.getZoom() : s.z;
+  const w = (s.w || 2.5) * Math.pow(2, (z - (Number.isFinite(s.z) ? s.z : z)));
+  return Math.max(0.6, Math.min(60, w));
+}
+function sketchWeights(){
+  if(!SK || !SK.page) return;
+  SK.page.strokes.forEach(s=>{ const ly = SK.layers.get(s.id); if(ly) ly.setStyle({weight:sketchWeightOf(s)}); });
+}
+function sketchDrawStroke(s){
+  if(!SK || !SK.map || !Array.isArray(s.p) || !s.p.length) return;
+  const pts = s.p.length === 1 ? [s.p[0], s.p[0]] : s.p;   // 点（トン）も見えるように
+  const ly = L.polyline(pts, {renderer:SK.rend, color:s.c || '#111', weight:sketchWeightOf(s), opacity:1,
+    lineCap:'round', lineJoin:'round', interactive:false, smoothFactor:0.3}).addTo(SK.map);
+  SK.layers.set(s.id, ly);
+}
+/* ---------- ペンの見張り ----------
+   ペン（とマウス）は描く。指は地図の部品に任せる（動かす・拡大縮小）。「指でも描く」がオンなら1本指も描く。
+   描いている間は地図の移動・拡大を止め、手のひらなど他の接触は地図に渡さない（書いている最中に紙が動かないように） */
+function sketchIsDraw(e){
+  if(!SK) return false;
+  if(e.pointerType === 'pen' || e.pointerType === 'mouse') return true;
+  return SK.finger && e.pointerType === 'touch';
+}
+function sketchAttach(m){
+  const el = m.getContainer();
+  const h = {};
+  h.down = (e)=>{
+    if(!SK || SK.map !== m) return;
+    if(e.target && e.target.closest && e.target.closest('.leaflet-control')) return;   // 地図のボタンはそのまま
+    if(e.pointerType === 'touch') SK.touches.add(e.pointerId);
+    const st = SK.stroke;
+    if(st){
+      if(e.pointerType === 'touch' && st.pt === 'touch'){
+        // 指で描いている途中に2本目の指＝描くのをやめて地図の操作へ（描きかけは捨てる）
+        sketchStrokeEnd(false); return;
+      }
+      e.stopPropagation(); e.preventDefault(); return;   // ペンで書いている最中の手のひら
+    }
+    if(!sketchIsDraw(e)) return;
+    if(e.pointerType === 'touch' && SK.touches.size > 1) return;   // 2本指は地図の操作
+    if(e.button > 0) return;   // マウスの右・中ボタン
+    e.stopPropagation(); e.preventDefault();
+    if(!sketchCanWrite()) return;
+    sketchHold(true);
+    try{ el.setPointerCapture && el.setPointerCapture(e.pointerId); }catch(_){}
+    const p = sketchPt(e);
+    SK.stroke = { pid:e.pointerId, pt:e.pointerType, pts:[p], t0:new Date(), tmp:null, erased:[] };
+    if(SK.tool === 'erase') sketchEraseAt(p);
+  };
+  h.move = (e)=>{
+    if(!SK || SK.map !== m) return;
+    let st = SK.stroke;
+    if(!st) return;
+    if(e.pointerId !== st.pid){ if(st.pt !== 'touch'){ e.stopPropagation(); e.preventDefault(); } return; }
+    e.stopPropagation(); e.preventDefault();
+    const evs = (typeof e.getCoalescedEvents === 'function' && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
+    for(const ce of evs){
+      const p = sketchPt(ce), last = st.pts[st.pts.length - 1];
+      if(Math.hypot(p.x - last.x, p.y - last.y) < SK_MIN_PX) continue;
+      if(SK.tool === 'erase'){ st.pts.push(p); sketchEraseAt(p); continue; }
+      st.pts.push(p);
+      if(st.pts.length >= SK_MAX_PTS){   // 長すぎる線はそこで区切って、続きを新しい線にする
+        sketchStrokeEnd(true);
+        sketchHold(true);
+        st = SK.stroke = { pid:e.pointerId, pt:e.pointerType, pts:[p], t0:new Date(), tmp:null, erased:[], cont:true };   // 残りの点は新しい線へ（監査 Major）
+        continue;
+      }
+      const ll = SK.map.containerPointToLatLng(p);
+      if(!st.tmp){
+        const a = SK.map.containerPointToLatLng(st.pts[0]);
+        st.tmp = L.polyline([a, ll], {renderer:SK.rend, color:SK.color, weight:SK_WIDTHS[SK.width], opacity:1, lineCap:'round', lineJoin:'round', interactive:false, smoothFactor:0}).addTo(SK.map);
+      } else st.tmp.addLatLng(ll);
+    }
+  };
+  h.up = (e)=>{
+    if(e.pointerType === 'touch') SK && SK.touches.delete(e.pointerId);
+    if(!SK || SK.map !== m || !SK.stroke || e.pointerId !== SK.stroke.pid) return;
+    e.stopPropagation(); e.preventDefault();
+    sketchStrokeEnd(true);
+  };
+  // 取り消し（pointercancel）でも、書いた分は残す（途中で消えるより良い）
+  h.cancel = (e)=>{
+    if(e.pointerType === 'touch') SK && SK.touches.delete(e.pointerId);
+    if(!SK || SK.map !== m || !SK.stroke || e.pointerId !== SK.stroke.pid) return;
+    sketchStrokeEnd(SK.stroke.pt !== 'touch');
+  };
+  // 書いている最中の手のひら・指の touch も地図に渡さない（iPad の地図の部品は touch で動くため）
+  h.touch = (e)=>{
+    if(!SK || SK.map !== m || !SK.stroke || SK.stroke.pt === 'touch') return;
+    e.stopPropagation(); if(e.cancelable) e.preventDefault();
+  };
+  el.addEventListener('pointerdown', h.down, true);
+  el.addEventListener('pointermove', h.move, true);
+  el.addEventListener('pointerup', h.up, true);
+  el.addEventListener('pointercancel', h.cancel, true);
+  el.addEventListener('touchstart', h.touch, {capture:true, passive:false});
+  el.addEventListener('touchmove', h.touch, {capture:true, passive:false});
+  SK.el = el; SK.handlers = h;
+}
+function sketchDetach(s){
+  if(!s || !s.el || !s.handlers) return;
+  const el = s.el, h = s.handlers;
+  try{
+    el.removeEventListener('pointerdown', h.down, true);
+    el.removeEventListener('pointermove', h.move, true);
+    el.removeEventListener('pointerup', h.up, true);
+    el.removeEventListener('pointercancel', h.cancel, true);
+    el.removeEventListener('touchstart', h.touch, {capture:true});
+    el.removeEventListener('touchmove', h.touch, {capture:true});
+  }catch(e){}
+  if(s.prev && s.map) sketchHoldOff(s);
+  s.el = null; s.handlers = null; s.touches = new Set();
+}
+function sketchPt(e){ const r = SK.el.getBoundingClientRect(); return L.point(e.clientX - r.left, e.clientY - r.top); }
+/* 描いている間は地図を動かさない（オフで元に戻す） */
+function sketchHold(on){
+  if(!SK || !SK.map) return;
+  if(!on){ sketchHoldOff(SK); return; }
+  if(SK.prev) return;
+  const m = SK.map, names = ['dragging', 'touchZoom', 'doubleClickZoom', 'boxZoom', 'touchRotate', 'tap'];
+  SK.prev = {};
+  names.forEach(n=>{ const hd = m[n]; if(hd && typeof hd.enabled === 'function'){ SK.prev[n] = hd.enabled(); try{ hd.disable(); }catch(e){} } });
+}
+function sketchHoldOff(s){
+  const m = s.map, pv = s.prev; s.prev = null;
+  if(!m || !pv) return;
+  Object.keys(pv).forEach(n=>{ if(pv[n] && m[n]){ try{ m[n].enable(); }catch(e){} } });
+}
+/* 1本を終える。keep=false なら描きかけを捨てる */
+function sketchStrokeEnd(keep){
+  const st = SK && SK.stroke; if(!st) return;
+  SK.stroke = null;
+  if(st.tmp){ try{ st.tmp.remove(); }catch(e){} }
+  sketchHold(false);
+  if(SK.tool === 'erase'){
+    if(!keep && st.erased.length){   // 2本目の指で取り消し: 消した線を元の位置へ戻す（保存も戻す履歴も積まない。監査 Major）
+      const list = SK.page.strokes;
+      for(let k = st.erased.length - 1; k >= 0; k--){ const it = st.erased[k]; list.splice(Math.min(it.i, list.length), 0, it.s); }
+      sketchRedraw(); sketchBarSync(); return;
+    }
+    if(keep && st.erased.length){ SK.undo.push({type:'erase', items:st.erased}); sketchSave(SK.page); sketchPageSelSync(); }
+    sketchBarSync(); return;
+  }
+  if(!keep || !SK.page || (st.cont && st.pts.length < 2)) { sketchBarSync(); return; }   // 区切った続きが1点だけなら点として残さない
+  const pts = st.pts.length >= 3 ? drawSimplify(st.pts, SK_TOL_PX) : st.pts.slice();
+  const isPaper = SK.page.kind === 'paper', r = isPaper ? 100 : 1e7;
+  const p = pts.map(q=>{ const ll = SK.map.containerPointToLatLng(q); return [Math.round(ll.lat * r) / r, Math.round(ll.lng * r) / r]; });
+  const s = { id:uuid(), c:SK.color, w:SK_WIDTHS[SK.width], z:SK.map.getZoom(), p, t0:st.t0.toISOString(), t1:new Date().toISOString() };
+  SK.page.strokes.push(s);
+  sketchDrawStroke(s);
+  SK.undo.push({type:'add', id:s.id});
+  if(SK.undo.length > 200) SK.undo.shift();
+  sketchSave(SK.page);
+  sketchPageSelSync(); sketchBarSync();
+}
+/* 消しゴム: 当たった線を1本まるごと消す */
+function sketchEraseAt(p){
+  if(!SK || !SK.page || !SK.stroke) return;
+  const st = SK.stroke, list = SK.page.strokes;
+  for(let i = list.length - 1; i >= 0; i--){
+    const s = list[i];
+    const pts = s.p.map(q=>SK.map.latLngToContainerPoint(q));
+    const hit = pts.length === 1 ? Math.hypot(pts[0].x - p.x, pts[0].y - p.y) <= SK_ERASE_PX
+      : pts.some((q, k)=>k > 0 && drawSegDist(p, pts[k - 1], q) <= SK_ERASE_PX + sketchWeightOf(s) / 2);
+    if(!hit) continue;
+    list.splice(i, 1);
+    const ly = SK.layers.get(s.id); if(ly){ try{ ly.remove(); }catch(e){} SK.layers.delete(s.id); }
+    st.erased.push({s, i});
+  }
+}
+function sketchUndo(){
+  if(!SK || !SK.page || SK.stroke) return;
+  const u = SK.undo.pop(); if(!u){ toast('戻せる操作はありません'); return; }
+  if(!sketchCanWrite()){ SK.undo.push(u); return; }
+  const list = SK.page.strokes;
+  if(u.type === 'add'){
+    const i = list.findIndex(s=>s.id === u.id); if(i >= 0) list.splice(i, 1);
+    const ly = SK.layers.get(u.id); if(ly){ try{ ly.remove(); }catch(e){} SK.layers.delete(u.id); }
+  } else if(u.type === 'erase'){
+    // 消した順の逆に、元の位置へ戻す（重なりの順を保つ）
+    for(let k = u.items.length - 1; k >= 0; k--){ const it = u.items[k]; list.splice(Math.min(it.i, list.length), 0, it.s); }
+    sketchRedraw();
+  }
+  sketchSave(SK.page); sketchPageSelSync(); sketchBarSync();
+}
+function sketchRedraw(){
+  if(!SK || !SK.page) return;
+  SK.layers.forEach(ly=>{ try{ ly.remove(); }catch(e){} }); SK.layers = new Map();
+  SK.page.strokes.forEach(s=>sketchDrawStroke(s));
+}
+/* 保存は順番に1つずつ（後から始めた保存が先に終わって古い中身で上書きしないように） */
+function sketchSave(p){
+  if(!SK || !p) return;
+  if(!(window.WRITE_OK && !window.READ_ONLY)) return;
+  if(SK.page === p) sketchViewKeep();
+  p.updated_at = nowISO();
+  sketchEnqueue(p);
+}
+function sketchColor(c){ if(!SK) return; SK.color = c; SK.tool = 'pen'; sketchBarSync(); }
+function sketchWidth(){ if(!SK) return; SK.width = SK.width === '細' ? '太' : '細'; SK.tool = 'pen'; sketchBarSync(); }
+function sketchTool(){ if(!SK) return; SK.tool = SK.tool === 'erase' ? 'pen' : 'erase'; sketchBarSync(); }
+function sketchFinger(){ if(!SK) return; SK.finger = !SK.finger; try{ localStorage.setItem('bs_sketch_finger', SK.finger ? 'on' : 'off'); }catch(e){}
+  toast(SK.finger ? '指でも描きます（2本指で地図を動かす・拡大縮小）' : '指は地図を動かします（ペンで描く）'); sketchBarSync(); }
+function sketchBarSync(){
+  if(!SK) return;
+  document.querySelectorAll('#skSw .sk-sw').forEach(b=>b.classList.toggle('on', SK.tool === 'pen' && b.dataset.c === SK.color));
+  const w = document.getElementById('skW'); if(w) w.textContent = SK.width === '細' ? '✎ 細' : '✎ 太';
+  const er = document.getElementById('skEr'); if(er) er.classList.toggle('on', SK.tool === 'erase');
+  const fg = document.getElementById('skFg'); if(fg) fg.classList.toggle('on', !!SK.finger);
+  const un = document.getElementById('skUn'); if(un) un.disabled = !SK.undo.length;
+  const wrap = document.getElementById('skWrap'); if(wrap) wrap.classList.toggle('sk-erasing', SK.tool === 'erase');
+}
 /* ---------- 描くモード（✏ 描く）。観察の地図・飛翔の地図で共用 ----------
    状態: 'idle'（待機）／'draw'（1本のペン・指でなぞっている）／'gesture'（2本指の操作中）。
    - 描くモード中は地図のドラッグ移動・2本指回転・ダブルタップ拡大を止める（オフで**開始前の状態に**戻す）
