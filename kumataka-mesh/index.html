@@ -680,8 +680,8 @@ details{border-top:1px solid #d5ddd9;padding:8px 14px;font-size:12.5px;max-heigh
 <div class="bar" id="set" style="padding-top:0;align-items:center"><label>地図 <select id="bg"></select></label><button id="ph">衛星写真</button><span id="md" class="md"><button id="mu">乗算</button><button id="no">透過</button></span><label class="op" id="pl">写真の濃さ <input type="range" id="po" min="0" max="100" value="80"></label><label class="op">メッシュの濃さ <input type="range" id="op" min="0" max="100" value="30"></label></div>
 <p id="err" hidden>背景地図を読み込めません。ファイルを保存して、ネットにつながったブラウザで開いてください。</p>
 <div class="bar" style="padding-top:0"><button id="nb" aria-pressed="false">営巣の可能性（推定）</button></div>
-<div id="np" hidden><b>条件から推定した場所です。巣の確認地点ではありません。</b><br><span class="k" style="background:#6a1b9a"></span>森林・急斜面・中腹以下　<span class="k" style="background:#d9a6f0"></span>森林・急斜面・上部
-<div class="nr"><label>傾斜 <select id="ns"><option value="20">20〜50度</option><option value="25">25〜50度</option><option value="30">30〜50度</option></select></label><label class="op" style="min-width:0">濃さ <input type="range" id="no2" min="10" max="100" value="60"></label></div><span id="nw" role="status"></span></div>
+<div id="np" hidden><b>条件から推定した場所です。巣の確認地点ではありません。</b><br><span class="k" style="background:#ffe100"></span>森林・急斜面・中腹以下　<span class="k" style="background:#35dcff"></span>森林・急斜面・上部
+<div class="nr"><label>傾斜 <select id="ns"><option value="20">20〜50度</option><option value="25">25〜50度</option><option value="30">30〜50度</option></select></label><label class="op" style="min-width:0">濃さ <input type="range" id="no2" min="10" max="100" value="80"></label></div><span id="nw" role="status"></span></div>
 <div id="map"></div>
 <details><summary>出典と読み取り上の注意</summary><ul>
 <li>原図：（仮称）島牧豊岡風力発電事業 配慮書 事業者回答（1次）添付資料 別紙3-1〜3-3の分布図（図2-2 クマタカ、図2-12 オオタカ、図2-19 ハイタカ、図2-31 ハチクマ、図2-37 オジロワシ、図2-46 ハヤブサ）。「北海道の猛禽類2020年版」（北海道猛禽類研究会、2021年3月）より事業者が作成したもの。</li>
@@ -732,7 +732,7 @@ const lab=L.layerGroup().addTo(map);
 function codes(){lab.clearLayers();if(map.getZoom()<10||!O)return;const v=map.getBounds();R.forEach(r=>{if(on[st(r.i)]&&v.intersects(r.getBounds()))L.tooltip({permanent:true,direction:'right',offset:[0,10],className:'lab',interactive:false}).setLatLng(r.getBounds().getNorthWest()).setContent(r.d[0].slice(0,4)+'-'+r.d[0].slice(4)).addTo(lab)})}
 map.on('moveend',codes);const d0=draw;draw=()=>{d0();codes()};
 /* クマタカの営巣の可能性（推定）: 標高タイル＋現存植生図2024 をその場で計算。z13固定（1画素約14m、4画素=約56mで1マス） */
-const NZ=13,BL=4;let nestMin=20,nOn=false,vegFail=false,demFail=0,demOk=0;
+const NZ=13,BL=4;let vegBad=0,vegGood=0,nestMin=20,nOn=false,vegFail=false,demFail=0,demOk=0;
 const memo=new Map(),once=(k,f)=>{if(!memo.has(k)){if(memo.size>500)memo.delete(memo.keys().next().value);memo.set(k,f())}return memo.get(k)};
 const dem=(z,x,y)=>once('d'+z+'/'+x+'/'+y,()=>new Promise(r=>{const im=new Image();im.crossOrigin='anonymous';
 im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);const p=g.getImageData(0,0,256,256).data,h=new Float32Array(65536);
@@ -742,7 +742,7 @@ im.onerror=()=>{demFail++;r(null)};im.src=`https://cyberjapandata.gsi.go.jp/xyz/
 const veg=(x,y)=>once('v'+x+'/'+y,async()=>{let r;try{r=await fetch(`https://www.biodic.go.jp/kiso/vg/tile/veg2024vector/${NZ}/${x}/${y}.pbf`)}catch(e){vegFail=true;return null}
 const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d',{willReadFrequently:true});
 if(r.status===404||r.status===204)return g.getImageData(0,0,256,256).data;if(!r.ok){vegFail=true;return null}
-try{const l=readVT(new Uint8Array(await r.arrayBuffer())).layers.veg2024;if(l){const k=256/l.extent;for(let i=0;i<l.length;i++){const f=l.feature(i),q=f.properties;
+try{const l=readVT(new Uint8Array(await r.arrayBuffer())).layers.veg2024;if(l&&l.length){if(l.feature(0).properties['植生自然度']===undefined){vegBad++;vegFail=true;return null}vegGood++;const k=256/l.extent;for(let i=0;i<l.length;i++){const f=l.feature(i),q=f.properties;
 if(!/^[6-9]$/.test(String(q['植生自然度']))||/ハイマツ|低木/.test(q['凡例名']||''))continue;g.beginPath();for(const o of f.loadGeometry()){o.forEach((p,j)=>j?g.lineTo(p.x*k,p.y*k):g.moveTo(p.x*k,p.y*k));g.closePath()}g.fill('evenodd')}}}catch(e){vegFail=true;return null}
 return g.getImageData(0,0,256,256).data});
 /* 半径3km以内の最高・最低標高の中間（z10の標高で計算） */
@@ -757,10 +757,16 @@ for(let b=0;b<n;b++)for(let a=0;a<n;a++){let s=0,c=0,e=0,w=0;for(let v=0;v<BL;v+
 const gx=(h[Y*256+r]-h[Y*256+l])/((r-l)*px),gy=(h[d*256+X]-h[t*256+X])/((d-t)*px),g=Math.atan(Math.hypot(gx,gy))*57.29578;if(g===g){s+=g;e+=h[Y*256+X];c++}if(!f||f[(Y*256+X)*4+3]>127)w++}
 const k=b*n+a;sl[k]=c?s/c:0;fo[k]=w>=BL*BL/2;lo[k]=c&&e/c<=md[(b>>3)*8+(a>>3)]?1:0}return{sl,fo,lo,n}})}
 map.createPane('nest').style.zIndex=450;map.getPane('nest').style.pointerEvents='none';
-const Nest=L.GridLayer.extend({createTile(p,done){const c=document.createElement('canvas');c.width=c.height=256;calc(p.x,p.y).then(o=>{if(o){const g=c.getContext('2d');for(let k=0;k<o.n*o.n;k++)if(o.fo[k]&&o.sl[k]>=nestMin&&o.sl[k]<=50){g.fillStyle=o.lo[k]?'#6a1b9a':'#d9a6f0';g.fillRect(k%o.n*BL,(k/o.n|0)*BL,BL,BL)}}done(null,c);nmsg()});return c}});
-const nest=new Nest({pane:'nest',minNativeZoom:NZ,maxNativeZoom:NZ,minZoom:12,maxZoom:18,opacity:.6,keepBuffer:1,attribution:'<a href="https://www.biodic.go.jp/" target="_blank" rel="noopener">現存植生図2024（環境省）</a>を加工'});
+const Nest=L.GridLayer.extend({createTile(p,done){const c=document.createElement('canvas');c.width=c.height=256;calc(p.x,p.y).then(o=>{if(o){const g=c.getContext('2d');for(let k=0;k<o.n*o.n;k++)if(o.fo[k]&&o.sl[k]>=nestMin&&o.sl[k]<=50){g.fillStyle=o.lo[k]?'#ffe100':'#35dcff';g.fillRect(k%o.n*BL,(k/o.n|0)*BL,BL,BL)}}done(null,c)});return c}});
+const nest=new Nest({pane:'nest',minNativeZoom:NZ,maxNativeZoom:NZ,minZoom:12,maxZoom:18,opacity:.8,keepBuffer:1,attribution:'<a href="https://www.biodic.go.jp/" target="_blank" rel="noopener">現存植生図2024（環境省）</a>を加工'});
+let ntm;function nstat(){clearTimeout(ntm);ntm=setTimeout(async()=>{if(!nOn||cs!=='クマタカ'||map.getZoom()<12)return;const b=map.getBounds(),a=map.project(b.getNorthWest(),NZ).divideBy(256).floor(),z=map.project(b.getSouthEast(),NZ).divideBy(256).floor();let F=0,S=0,H=0,L=0,N=0;
+for(let x=a.x;x<=z.x;x++)for(let y=a.y;y<=z.y;y++){const o=await calc(x,y);if(!o)continue;N++;for(let k=0;k<o.n*o.n;k++){const s=o.sl[k]>=nestMin&&o.sl[k]<=50;F+=o.fo[k];S+=s;if(s&&o.fo[k]){H++;L+=o.lo[k]}}}
+const w=nwarn();nw.textContent=w||(!N?'この範囲には標高データがありません（海など）。':H?`画面付近の該当：黄 ${L}マス、水色 ${H-L}マス`:`画面付近に該当なし（森林 ${F}マス、急斜面 ${S}マス）。別の山へ動かしてみてください。`)},500)}
+const nwarn=()=>map.getZoom()<12?'地図を拡大すると表示されます（全道表示では出ません）。':demFail>8&&!demOk?'標高データを読み込めません。ネットにつながったブラウザで開いてください。':vegFail?'植生図を読み込めないため、森林の条件なしで表示しています。':'';
 function nmsg(){const k=cs==='クマタカ';nb.hidden=!k;np.hidden=!(k&&nOn);if(k&&nOn)nest.addTo(map);else nest.remove();map.invalidateSize();
-nw.textContent=map.getZoom()<12?'地図を拡大すると表示されます（全道表示では出ません）。':demFail>8&&!demOk?'標高データを読み込めません。ネットにつながったブラウザで開いてください。':vegFail?'植生図を読み込めないため、森林の条件なしで表示しています。':''}
-nb.onclick=()=>{nOn=!nOn;nb.setAttribute('aria-pressed',nOn);nmsg();if(nOn&&map.getZoom()<12)near12();map.invalidateSize()};
-const near12=()=>map.setZoom(12);ns.onchange=()=>{nestMin=+ns.value;nest.redraw()};no2.oninput=()=>nest.setOpacity(no2.value/100);map.on('zoomend',nmsg);nmsg();
+nw.textContent=nwarn()||(nOn?'計算中…':'');nstat()}
+nb.onclick=()=>{nOn=!nOn;nb.setAttribute('aria-pressed',nOn);if(nOn&&!set.hidden)sb.click();nmsg();if(nOn&&map.getZoom()<12)near12();map.invalidateSize()};
+const near12=()=>map.setZoom(12);ns.onchange=()=>{nestMin=+ns.value;nest.redraw();nmsg()};no2.oninput=()=>nest.setOpacity(no2.value/100);map.on('moveend',nmsg);nmsg();
+if(innerHeight<900||innerWidth<700)sb.click();
+if(location.hash==='#suitei'){map.setView([42.66,140.2],12,{animate:false});nb.click()}
 </script></body></html>
