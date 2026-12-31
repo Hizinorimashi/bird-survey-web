@@ -679,7 +679,7 @@ details{border-top:1px solid #d5ddd9;padding:8px 14px;font-size:12.5px;max-heigh
 <div class="bar" id="f"></div><div class="bar" style="padding-top:0" id="g"></div>
 <div class="bar" id="set" style="padding-top:0;align-items:center"><label>地図 <select id="bg"></select></label><button id="ph">衛星写真</button><span id="md" class="md"><button id="mu">乗算</button><button id="no">透過</button></span><label class="op" id="pl">写真の濃さ <input type="range" id="po" min="0" max="100" value="80"></label><label class="op">メッシュの濃さ <input type="range" id="op" min="0" max="100" value="30"></label></div>
 <p id="err" hidden>背景地図を読み込めません。ファイルを保存して、ネットにつながったブラウザで開いてください。</p>
-<div class="bar" style="padding-top:0"><button id="nb" aria-pressed="false">営巣の可能性（推定）</button><button id="rb" aria-pressed="false">観察記録</button></div>
+<div class="bar" style="padding-top:0"><button id="nb" aria-pressed="false">営巣の可能性（推定）</button><button id="rb" aria-pressed="false">観察記録</button></div><div id="rl" hidden style="padding:0 14px 8px;font-size:12.5px"></div>
 <div id="np" hidden><b>条件から推定した場所です。巣の確認地点ではありません。</b><br><span id="nl"></span>
 <div class="nr"><label>絞り込み <select id="ns"><option value="0">広め</option><option value="1" selected>標準</option><option value="2">厳しめ</option></select></label><button id="oc">確認メッシュ内だけ</button></div><div class="nr"><label class="op" style="min-width:0">濃さ <input type="range" id="no2" min="10" max="100" value="80"></label></div><span id="nw" role="status"></span></div>
 <div id="map"></div>
@@ -688,7 +688,7 @@ details{border-top:1px solid #d5ddd9;padding:8px 14px;font-size:12.5px;max-heigh
 <li>原図の画像から記号を読み取り、2次メッシュ（約10km四方）として位置を割り当てました。メッシュ番号は原図にはなく、位置から計算した値です。</li>
 <li>メッシュ単位の情報です。巣、個体、行動圏の位置は示しません。</li>
 <li>「未確認」は生息が確認されなかったメッシュで、生息していないことを示すものではありません。「情報なし」は情報収集がされていないメッシュです。</li>
-<li>背景地図は地理院タイル（国土地理院）。表示にはネット接続が必要です。写真は「全国最新写真（シームレス）」で、広域では衛星画像、拡大すると主に空中写真です。</li><li>ハヤブサの図だけは、地形区分に「海岸」があります。</li><li>拡大してもメッシュの精度は約10kmのままです。</li><li><b>観察記録</b>：野鳥の会、自治体、大学などが公開している、地名のわかる記録だけです。点の位置は地名からおおよそで置いたもので、確認地点の座標ではありません。巣や繁殖の情報は載せていません。記録の有無は観察者の多さにも左右されます。</li><li><b>営巣の可能性（推定）</b>：標高タイル（国土地理院）と現存植生図2024（環境省生物多様性センター）から、約50mのマスごとに計算しています。引いた表示では粗い標高を使うので、傾斜が緩めに出て、該当が少なくなることがあります。<br><b>広め</b>：森林（植生自然度6〜9。ハイマツと低木は除く）、傾斜20〜50度。半径3km以内の最高・最低標高の中間より低い所を黄、高い所を水色。<br><b>標準</b>：広めの黄のうち、傾斜25度以上、周囲約500m四方の平均より5m以上低い（谷のそば）、半径3km以内の起伏200m以上、約2ha以上のまとまり。<br><b>厳しめ</b>：標準のうち、傾斜30度以上、周囲より25m以上低い、植林を除く（植生自然度7〜9）、約3ha以上のまとまり。<br>斜度20〜50度、谷の急斜面、行動圏の低い側という目安は「猛禽類保護の進め方」（環境省）などによります。25度・30度、5m・25m、200m、面積の区切りは作成者が決めた目安で、北海道の巣のデータでは検証していません。北海道ではカラマツでの営巣例もあるため、厳しめでは植林地の巣を見落とします。大木の有無、林道や人の利用は入っていません。色がない場所にいないという意味ではありません。</li></ul></details>
+<li>背景地図は地理院タイル（国土地理院）。表示にはネット接続が必要です。写真は「全国最新写真（シームレス）」で、広域では衛星画像、拡大すると主に空中写真です。</li><li>ハヤブサの図だけは、地形区分に「海岸」があります。</li><li>拡大してもメッシュの精度は約10kmのままです。</li><li><b>観察記録</b>：野鳥の会、自治体、大学などが公開している、地名のわかる記録だけです。点の位置は地名からおおよそで置いたもので、確認地点の座標ではありません。巣や繁殖の情報は載せていません。記録の有無は観察者の多さにも左右されます。</li><li><b>営巣の可能性（推定）</b>：標高タイル（国土地理院）と現存植生図2024（環境省生物多様性センター）から、約50mのマスごとに計算しています。引いた表示では粗い標高を使うので、傾斜が緩めに出て、該当が少なくなることがあります。<br><b>広め</b>：森林（植生自然度6〜9。ハイマツと低木は除く）、傾斜15〜50度。半径3km以内の最高・最低標高の中間より低い所を黄、高い所を水色。<br><b>標準</b>：広めの黄のうち、周囲約1km四方の平均より15m以上低い（谷のそば）、半径3km以内の起伏200m以上、約2ha以上のまとまり。<br><b>厳しめ</b>：標準のうち、傾斜30度以上、周囲より25m以上低い、植林を除く（植生自然度7〜9）、約3ha以上のまとまり。<br>谷の急斜面、行動圏の低い側という目安は「猛禽類保護の進め方」（環境省）などによります。傾斜の下限は、同書などの目安（20度以上）より緩い15度にしています。北海道森林管理局の2007〜2008年の調査で、クマタカがよく出た斜面が支笏・無意根で10〜20度、知床で20〜30度だったためです（鳥が出た場所の傾斜で、巣の傾斜ではありません）。15度・30度、15m・25m、200m、面積の区切りは作成者が決めた目安で、北海道の巣のデータでは検証していません。北海道ではカラマツでの営巣例もあるため、厳しめでは植林地の巣を見落とします。大木の有無、林道や人の利用は入っていません。色がない場所にいないという意味ではありません。</li></ul></details>
 <script>/* @preserve
  * Leaflet 1.9.4, a JS library for interactive maps. https://leafletjs.com
  * (c) 2010-2023 Vladimir Agafonkin, (c) 2010-2011 CloudMade
@@ -733,8 +733,8 @@ function codes(){lab.clearLayers();if(map.getZoom()<10||!O)return;const v=map.ge
 map.on('moveend',codes);const d0=draw;draw=()=>{d0();codes()};
 /* クマタカの営巣の可能性（推定）: 標高タイル＋現存植生図2024 をその場で計算。拡大率+2の標高（z11〜13）を使い、1マスは常に約56m */
 const ZMIN=9,nz=z=>Math.max(11,Math.min(13,Math.round(z)+2));let vegBad=0,vegGood=0,lv=1,onlyC=false,nOn=false,vegFail=false,demFail=0,demOk=0;
-/* 絞り込み: s=傾斜下限, t=周囲500m平均よりこれ以上低い(m), rel=3km以内の起伏(m), g=まとまり(マス), nat=植林を除く */
-const LV=[{s:20,t:null,rel:0,g:1,nat:false},{s:25,t:5,rel:200,g:6,nat:false},{s:30,t:25,rel:200,g:10,nat:true}];
+/* 絞り込み: s=傾斜下限, t=周囲約1km四方の平均よりこれ以上低い(m), rel=3km以内の起伏(m), g=まとまり(マス), nat=植林を除く */
+const LV=[{s:15,t:null,rel:0,g:1,nat:false},{s:15,t:15,rel:200,g:6,nat:false},{s:30,t:25,rel:200,g:10,nat:true}];
 const ST=new Map(D.map((d,i)=>[d[1]*10000+d[2],+SP['クマタカ'][i]]));
 const memo=new Map(),once=(k,f)=>{if(!memo.has(k)){if(memo.size>500)memo.delete(memo.keys().next().value);memo.set(k,f())}return memo.get(k)};
 const dem=(z,x,y)=>once('d'+z+'/'+x+'/'+y,()=>new Promise(r=>{const im=new Image();im.crossOrigin='anonymous';
@@ -754,7 +754,7 @@ async function mids(NZ,x,y,q){const m=2**(NZ-10),lat=Math.atan(Math.sinh(Math.PI
 for(let a=Math.floor((ox-R)/256);a<=Math.floor((ox+w+R)/256);a++)for(let b=Math.floor((oy-R)/256);b<=Math.floor((oy+w+R)/256);b++)T[a+'/'+b]=await dem(10,a,b);
 const out=[];for(let j=0;j<q;j++)for(let i=0;i<q;i++){const cx=Math.floor(ox+(i+.5)*w/q),cy=Math.floor(oy+(j+.5)*w/q);let mx=-1e9,mn=1e9;
 for(let v=-R;v<=R;v+=2)for(let u=-R;u<=R;u+=2){if(u*u+v*v>R*R)continue;const X=cx+u,Y=cy+v,t=T[(X>>8)+'/'+(Y>>8)];if(!t)continue;const h=t[(Y&255)*256+(X&255)];if(h===h){if(h>mx)mx=h;if(h<mn)mn=h}}out.push([(mx+mn)/2,mx-mn])}return out}
-/* 周囲約500m四方の平均との差（z11の標高。1画素=1マス） */
+/* 周囲約1km四方（前後左右 約500m）の平均との差（z11の標高。1画素=1マス） */
 async function tpi(NZ,x,y,n){const m=2**(NZ-11),ox=x*256/m,oy=y*256/m,R=9,W=n+2*R,T={};
 for(let a=Math.floor((ox-R)/256);a<=Math.floor((ox+n+R-1)/256);a++)for(let b=Math.floor((oy-R)/256);b<=Math.floor((oy+n+R-1)/256);b++)T[a+'/'+b]=await dem(11,a,b);
 const S=new Float64Array((W+1)*(W+1)),C=new Float64Array((W+1)*(W+1)),V=new Float32Array(W*W);
@@ -787,7 +787,7 @@ const nwarn=()=>map.getZoom()<ZMIN?'もう少し拡大すると表示されま�
 function nmsg(){const k=cs==='クマタカ';nb.hidden=!k;np.hidden=!(k&&nOn);if(k&&nOn)nest.addTo(map);else nest.remove();map.invalidateSize();
 nw.textContent=nwarn()||(nOn?'計算中…':'');nstat()}
 nb.onclick=()=>{nOn=!nOn;nb.setAttribute('aria-pressed',nOn);if(nOn&&!set.hidden)sb.click();nmsg();if(nOn&&map.getZoom()<ZMIN)map.setZoom(ZMIN+1);map.invalidateSize()};
-const relv=()=>{lv=+ns.value;nl.innerHTML=lv?'<span class="k" style="background:#ffe100"></span>'+['','森林・傾斜25度以上・中腹以下・谷のそば','植林以外の森林・傾斜30度以上・中腹以下・谷のすぐそば'][lv]:'<span class="k" style="background:#ffe100"></span>森林・急斜面・中腹以下　<span class="k" style="background:#35dcff"></span>森林・急斜面・上部';oc.setAttribute('aria-pressed',onlyC);nest.redraw();nmsg()};
+const relv=()=>{lv=+ns.value;nl.innerHTML=lv?'<span class="k" style="background:#ffe100"></span>'+['','森林・傾斜15度以上・中腹以下・谷のそば','植林以外の森林・傾斜30度以上・中腹以下・谷のすぐそば'][lv]:'<span class="k" style="background:#ffe100"></span>森林・傾斜15度以上・中腹以下　<span class="k" style="background:#35dcff"></span>同・上部';oc.setAttribute('aria-pressed',onlyC);nest.redraw();nmsg()};
 ns.onchange=relv;oc.onclick=()=>{onlyC=!onlyC;relv()};relv();no2.oninput=()=>nest.setOpacity(no2.value/100);map.on('moveend',nmsg);nmsg();
 if(innerHeight<900||innerWidth<700)sb.click();
 if(location.hash==='#suitei'){map.setView([42.66,140.2],10,{animate:false});nb.click()}
@@ -802,10 +802,12 @@ const REC=[
 ['室蘭 測量山周辺',42.317,140.963,1.5,'秋のタカ渡りの観察で確認。回数は少ない','北海道野鳥愛護会','https://aigokai.org/06guide/muroran.htm'],
 ['北海道大学 苫小牧研究林',42.68,141.59,4,'記録された野鳥の一覧に掲載','苫小牧の野鳥記録サイト','http://toriminin.life.coocan.jp/tomakomai-list/hokudaikenkyuurin-kiroku.html'],
 ['東京大学 北海道演習林（富良野）',43.22,142.42,8,'留鳥。観察頻度は普通','東京大学演習林','https://www.uf.a.u-tokyo.ac.jp/tori/species/kumataka/kumataka.html']];
-map.createPane('rec').style.zIndex=460;const rsv=L.svg({pane:'rec'}),recL=L.layerGroup();
-REC.forEach(([n,a,o,k,t,s,u,br])=>{const c=br?'#ff7a00':'#e5007d',h=`<b>${n}</b><br>${t}<br><a href="${u}" target="_blank" rel="noopener">${s}</a><br><span style="color:#4b5c56">円は位置のおおよその幅（半径${k}km）。巣の場所ではありません。</span>`;
+map.createPane('rec').style.zIndex=460;const rsv=L.svg({pane:'rec'}),recL=L.layerGroup(),RK=[['#e5007d','観察']],rk=r=>0;
+let rOn=false;const rshow=()=>{const L0=REC.filter(r=>(r[8]||'クマタカ')===cs);rb.hidden=!L0.length;rb.setAttribute('aria-pressed',rOn);recL.clearLayers();rl.hidden=true;
+rb.textContent=`観察記録 ${L0.length}`;rl.innerHTML=RK.map((k,i)=>[k,L0.filter(r=>rk(r)===i).length]).filter(a=>a[1]).map(([k,n])=>`<span style="white-space:nowrap"><span class="k" style="background:${k[0]};border-radius:50%"></span>${k[1]} ${n}</span>`).join('　');
+if(rOn)L0.forEach(r=>{const [n,a,o,k,t,s,u]=r,c=RK[rk(r)][0],h=`<b>${n}</b><br>${t}<br><a href="${u}" target="_blank" rel="noopener">${s}</a><br><span style="color:#4b5c56">円は位置のおおよその幅（半径${k}km）。巣の場所ではありません。</span>`;
 L.circle([a,o],{pane:'rec',renderer:rsv,radius:k*1000,color:c,weight:2,dashArray:'5 5',fill:false}).bindPopup(h).addTo(recL);
 L.circleMarker([a,o],{pane:'rec',renderer:rsv,radius:7,color:'#fff',weight:2,fillColor:c,fillOpacity:1}).bindPopup(h).addTo(recL)});
-let rOn=false;const rshow=()=>{const k=cs==='クマタカ';rb.hidden=!k;rb.setAttribute('aria-pressed',rOn);if(k&&rOn)recL.addTo(map);else recL.remove()};
-rb.innerHTML=`<span class="k" style="background:#e5007d;border-radius:50%"></span>観察記録 ${REC.length}`;rb.onclick=()=>{rOn=!rOn;rshow()};sel.addEventListener('change',rshow);rshow();
+recL.addTo(map);map.invalidateSize()};
+rb.onclick=()=>{rOn=!rOn;rshow()};sel.addEventListener('change',rshow);rshow();
 </script></body></html>
