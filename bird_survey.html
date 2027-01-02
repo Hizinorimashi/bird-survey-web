@@ -446,7 +446,7 @@
    ============================================================ */
 
 /* ---------- バージョン（更新されたか目視で確認するための表示） ---------- */
-const APP_VERSION = 'v249（2027-01-02 下書き帳：バックアップ・クラウド保存・ごみ箱に対応）';
+const APP_VERSION = 'v250（2027-01-02 下書き帳：バックアップ・クラウド保存・ごみ箱に対応）';
 
 /* ---------- ユーティリティ ---------- */
 const $ = (s,el=document)=>el.querySelector(s);
@@ -4623,7 +4623,7 @@ try{ if(window.ResizeObserver){ const ro=new ResizeObserver(()=>sheetSync()); do
    - 筆跡は1本ずつ {id, c:色, w:太さ, z:描いたときの拡大段, p:[[緯度,経度]...]（白紙は紙の座標）, t0, t1:書いた時刻}
      太さは描いたときの見た目を保つ（拡大すると太く・縮小すると細く。文字が潰れないように）
    - 置き場は専用（IndexedDB bs_sketch）。観察の記録（localStorage）とは容量を取り合わない。
-     バックアップ・クラウド保存・ごみ箱に入る（v249。下の「下書き帳の控え」）。記録への割り当て・書き出しは段階2・3
+     バックアップ・クラウド保存・ごみ箱に入る（v250。下の「下書き帳の控え」）。記録への割り当て・書き出しは段階2・3
    - 消した1枚は deleted_at を付けてごみ箱へ。調査ごと消したときは印を付けない（調査を戻せばそのまま見える）
    - 書くたびにその1枚を丸ごと保存する（1枚は数百本の線まで想定。1本の点は間引いて減らす）
    ============================================================ */
@@ -4829,7 +4829,7 @@ function sketchShow(id){
   const p = SK.pages.find(x=>x.id === id); if(!p) return;
   if(SK.stroke) sketchStrokeEnd(true);
   // 前の1枚の見た位置を残してから壊す（保存もする。v248 再監査 Major）。
-  // 見ただけでは updated_at を進めない（進めると、別の端末で書き足した新しい中身に勝ってしまう。v249）
+  // 見ただけでは updated_at を進めない（進めると、別の端末で書き足した新しい中身に勝ってしまう。v250）
   if(SK.page && SK.map){ sketchViewKeep(); if(window.WRITE_OK && !window.READ_ONLY) sketchEnqueue(SK.page); }
   sketchMapDrop(); SK.undo = [];
   SK.page = p;
@@ -5093,7 +5093,7 @@ function sketchBarSync(){
   const un = document.getElementById('skUn'); if(un) un.disabled = !SK.undo.length;
   const wrap = document.getElementById('skWrap'); if(wrap) wrap.classList.toggle('sk-erasing', SK.tool === 'erase');
 }
-/* ---------- 下書き帳の控え（v249）: バックアップ・クラウド保存・ごみ箱・端末間の同期 ----------
+/* ---------- 下書き帳の控え（v250）: バックアップ・クラウド保存・ごみ箱・端末間の同期 ----------
    - 全部のバックアップ（手動・フォルダ・クラウドの「丸ごと」）: sketches に全部の下書きを入れる
    - 自動保存: 記録のファイルには混ぜず、下書きだけの別ファイルで送る。同期の受け手は 20MB を超える
      記録ファイルを丸ごと拒否するため、筆跡で太らせると記録の同期まで止まる。変わったときだけ送る
@@ -14673,6 +14673,7 @@ SCREENS.guide = ()=>({
       <summary>🎧 オフライン鳴き声（${callsAllSavedFlag()?`全${Object.keys(CALLS).length}種保存済み`:`${Object.keys(CALLS).length}種・圏外でも再生`}）</summary>
       <div class="card" style="background:var(--panel2); margin-bottom:0;">
         <div class="tiny muted">北海道の鳥を同梱。道外の種はオフライン音源を同梱していません（🔊/🐦の外部リンクで再生できます）。</div>
+        <div class="tiny muted">同梱の鳴き声は個人の学習用です。ほとんどが非営利限定のため、許諾を得ていない音声を業務の調査や報告書に使わないでください。</div>
         <div class="small muted" id="callSaved">保存状況を確認中…</div>
         <div class="sp"></div>
         ${window.READ_ONLY?'<div class="tiny muted">閲覧専用のため、鳴き声の保存はできません</div>':`<button class="btn" id="dlCallsBtn" onclick="downloadCalls()" ${_dlCallsRunning?'disabled':''}>${_dlCallsRunning?'ダウンロード中…':`⬇ 鳴き声を端末に保存（約${callsMB(callsTotalBytes())}MB・Wi-Fi推奨）`}</button>`}
@@ -14742,6 +14743,9 @@ function updateCallSaved(){
       else { b.disabled=false; b.classList.remove('ghost'); b.textContent=`⬇ 鳴き声を端末に保存（残り${rest}種・約${callsMB(restBytes)}MB・Wi-Fi推奨）`; } }
   }).catch(()=>{});
 }
+// 鳴き声の音声の置き場所。音声専用のリポジトリ（bird-survey-calls）の公開サイトで、このアプリと同じオリジン。
+// ファイル名は変えないこと（端末に保存済みの音声は種名とファイル名で見分けるため、変えると再保存になる）
+const CALLS_BASE='/bird-survey-calls/calls/';
 // タップされた種の鳴き声だけを読み込んで再生（一覧で一括ロードしないので軽い）
 function playCall(btn, jp){
   const c=CALLS[jp]; if(!c || !btn) return;
@@ -14752,8 +14756,8 @@ function playCall(btn, jp){
     if(btn.parentNode) btn.replaceWith(a); try{ a.play&&a.play().catch(()=>{}); }catch(e){} };
   CallDB.get(jp).then(r=>{
     if(r&&r.blob) show(URL.createObjectURL(r.blob), true); // 端末保存済み＝圏外でも再生
-    else show('./assets/calls/'+c.f, false);               // 未保存＝ネットから
-  }).catch(()=>show('./assets/calls/'+c.f, false));
+    else show(CALLS_BASE+c.f, false);               // 未保存＝ネットから
+  }).catch(()=>show(CALLS_BASE+c.f, false));
 }
 function renderGuideList(q){
   SCREENS._guideQ=q; const box=$('#guideList'); if(!box) return;
@@ -14803,7 +14807,7 @@ async function downloadCalls(){
     try{
       const f=CALLS[jp].f;
       const ex=await CallDB.get(jp); if(ex&&ex.blob&&ex.f===f){ done++; continue; }  // 今の録音と一致していれば再DLしない（差し替え分だけ更新）
-      const res=await fetch('./assets/calls/'+f); if(!res.ok) throw 0;
+      const res=await fetch(CALLS_BASE+f); if(!res.ok) throw 0;
       const blob=await res.blob(); await CallDB.put({jp, f, blob}); done++;
     }catch(e){ failn++; }
     if((done+failn)%10===0){ toast(`ダウンロード中… ${done+failn}/${entries.length}`); updateCallSaved(); }
@@ -14819,7 +14823,7 @@ SCREENS.callCredits = ()=>{
       <div class="small"><a href="${c.pg}" target="_blank" rel="noopener">Xeno-canto XC${esc(c.xc)}</a> ・ <a href="${c.licurl}" target="_blank" rel="noopener">ライセンス</a></div>
     </div>`; }).join('');
   return { title:'鳴き声の出典',
-    html:`<div class="note">オフライン鳴き声は <a href="https://xeno-canto.org" target="_blank" rel="noopener">Xeno-canto</a> のクリエイティブ・コモンズ録音です（原音のまま収録）。各録音の録音者・ライセンスは以下のとおり。感謝して利用します。</div>
+    html:`<div class="note">オフライン鳴き声は <a href="https://xeno-canto.org" target="_blank" rel="noopener">Xeno-canto</a> のクリエイティブ・コモンズ録音です（原音のまま収録）。個人の学習用です。「NC」の付く録音は非営利限定のため、業務で使うには録音者の許諾が必要です。各録音の録音者・ライセンスは以下のとおり。感謝して利用します。</div>
       <div class="sp"></div>${rows}`};
 };
 // 観察編集画面：入力中の種名に応じて図鑑・鳴き声リンクを出す
@@ -15981,7 +15985,7 @@ async function buildFullBackup(opts){
     surveys:c.surveys, observations:c.observations, notes:c.notes,
     hypotheses:c.hypotheses, hyp_results:c.hyp_results, flights:c.flights,
     recent:DB.recentSpecies(), myguide:myguideList(), tombstones:tombstonesList(), audio, media,
-    sketches:await sketchAll() };   // 下書き帳（v249）。読めなければ例外で中止（欠けた控えを「全部」として書かない）
+    sketches:await sketchAll() };   // 下書き帳（v250）。読めなければ例外で中止（欠けた控えを「全部」として書かない）
   if(opts.withAi) out.ai=await aiBackupPart();
   return out;
 }
@@ -17572,7 +17576,7 @@ function doImport(){
     else toast(total? `取り込みました（記録＋メディア${total}件）` : '取り込みました');
     確定した=true;   // ここまで来たら取り込みは成立。以後は後片付けだけ
     rescanLocalData();
-    // 下書き帳（v249）。古いバックアップには無い（そのときは手元の下書きに触らない）。記録の読み込みとは別に終わる
+    // 下書き帳（v250）。古いバックアップには無い（そのときは手元の下書きに触らない）。記録の読み込みとは別に終わる
     if(Array.isArray(d.sketches) && d.sketches.length){
       let t=null; try{ t=await sketchApply(d.sketches, 'import'); }catch(e){ t=null; }
       if(!t) alert('下書き帳を読み戻せませんでした（調査の記録は取り込み済みです）');
