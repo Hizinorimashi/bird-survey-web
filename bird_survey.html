@@ -234,7 +234,7 @@
   #skBar .sk-b{min-height:44px; padding:6px 12px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--fg); font-size:15px; font-weight:700;}
   #skBar .sk-b.on{background:var(--accent); color:#fff; border-color:var(--accent);}
   #skBar .sk-b:disabled{opacity:.4;}
-  #skBar .sk-sel{min-height:44px; max-width:16em; font-size:15px; border-radius:10px;}
+  #skBar .sk-sel{min-height:44px; max-width:13em; font-size:15px; border-radius:10px;}
   #skBar .sk-gap{flex:1 1 0; min-width:4px;}
   #skBar .sk-grp{display:inline-flex; gap:6px;}
   #skBar .sk-sw{width:40px; height:40px; border-radius:50%; border:3px solid var(--panel); box-shadow:0 0 0 1px var(--line);}
@@ -446,7 +446,7 @@
    ============================================================ */
 
 /* ---------- バージョン（更新されたか目視で確認するための表示） ---------- */
-const APP_VERSION = 'v249（2027-01-02 鳴き声の音声を別の置き場所に分離）';
+const APP_VERSION = 'v250（2027-01-02 下書き帳：バックアップ・クラウド保存・ごみ箱に対応）';
 
 /* ---------- ユーティリティ ---------- */
 const $ = (s,el=document)=>el.querySelector(s);
@@ -4623,7 +4623,8 @@ try{ if(window.ResizeObserver){ const ro=new ResizeObserver(()=>sheetSync()); do
    - 筆跡は1本ずつ {id, c:色, w:太さ, z:描いたときの拡大段, p:[[緯度,経度]...]（白紙は紙の座標）, t0, t1:書いた時刻}
      太さは描いたときの見た目を保つ（拡大すると太く・縮小すると細く。文字が潰れないように）
    - 置き場は専用（IndexedDB bs_sketch）。観察の記録（localStorage）とは容量を取り合わない。
-     **段階1では、バックアップ・クラウド保存・ごみ箱には入らない**（段階2・3で記録へ割り当て・書き出しを作るときに扱う）
+     バックアップ・クラウド保存・ごみ箱に入る（v250。下の「下書き帳の控え」）。記録への割り当て・書き出しは段階2・3
+   - 消した1枚は deleted_at を付けてごみ箱へ。調査ごと消したときは印を付けない（調査を戻せばそのまま見える）
    - 書くたびにその1枚を丸ごと保存する（1枚は数百本の線まで想定。1本の点は間引いて減らす）
    ============================================================ */
 const SketchDB = {
@@ -4659,6 +4660,7 @@ const SketchDB = {
   },
   ofSurvey(sv){ return this._do('readonly', st=>st.index('sv').getAll(sv)); },
   put(rec){ return this._do('readwrite', st=>st.put(rec)); },
+  all(){ return this._do('readonly', st=>st.getAll()); },
 };
 const SK_COLORS = [['#111111','黒'],['#d32f2f','赤'],['#1565c0','青'],['#2e7d32','緑'],['#ef6c00','橙']];
 const SK_WIDTHS = {'細':2.5, '太':6};
@@ -4672,10 +4674,11 @@ let SK = null;   // 開いている下書き帳 {sv, pages, page, map, el, layer
 let SK_SAVE_Q = Promise.resolve();
 function sketchEnqueue(rec){
   const cp = JSON.parse(JSON.stringify(rec));
-  SK_SAVE_Q = SK_SAVE_Q.then(()=>SketchDB.put(cp)).catch(e=>{ try{ console.error('sketch save', e); }catch(_){}
-    toast('⚠ 下書きを保存できませんでした。空き容量を確認してください（' + (e && e.message || e) + '）', 7000); });
-  return SK_SAVE_Q;
+  return sketchQueue(()=>SketchDB.put(cp)).then(()=>true, e=>{ try{ console.error('sketch save', e); }catch(_){}
+    toast('⚠ 下書きを保存できませんでした。空き容量を確認してください（' + (e && e.message || e) + '）', 7000); return false; });
 }
+// 読み書きを保存と同じ列に並べる。結果・失敗は呼び出し側へ返し、列は止めない
+function sketchQueue(fn){ const p = SK_SAVE_Q.then(fn); SK_SAVE_Q = p.catch(()=>{}); return p; }
 /* 調査の画面から開く。arg は {sv, page}（page は省略可） */
 SCREENS.sketch = (arg)=>{
   let a = {}; try{ a = (typeof arg === 'string') ? JSON.parse(arg) : (arg || {}); }catch(e){ a = {}; }
@@ -4688,6 +4691,7 @@ SCREENS.sketch = (arg)=>{
         <select id="skPageSel" class="sk-sel" onchange="sketchShow(this.value)" aria-label="下書きを選ぶ"></select>
         <button type="button" class="sk-b" onclick="sketchNew('map')">＋🗺 地図</button>
         <button type="button" class="sk-b" onclick="sketchNew('paper')">＋📄 白紙</button>
+        <button type="button" class="sk-b" id="skDel" onclick="sketchDelete()" title="この1枚をごみ箱へ" aria-label="この1枚をごみ箱へ">🗑</button>
         <span class="sk-gap"></span>
         <span class="sk-grp" id="skSw">${sw}</span>
         <button type="button" class="sk-b" id="skW" onclick="sketchWidth()">細</button>
@@ -4723,7 +4727,7 @@ async function sketchOpen(sv, pageId){
   catch(e){ if(gen === _navGen && SK === me){ toast('下書きを読み込めませんでした（' + (e && e.message || e) + '）', 6000); } return; }
   if(gen !== _navGen || SK !== me) return;   // 読み込み中に画面を離れた・開き直した
   SK.loading = false;   // ここまでは新しい1枚・切り替えを受け付けない（古い読み込み結果で上書きしないように。v248 再監査 Critical）
-  SK.pages = pages.filter(p=>p && typeof p.id === 'string' && Array.isArray(p.strokes))
+  SK.pages = pages.filter(p=>p && !p.deleted_at && typeof p.id === 'string' && Array.isArray(p.strokes))
     .sort((x, y)=>String(x.created_at || '').localeCompare(String(y.created_at || '')));
   let last = ''; try{ last = localStorage.getItem('bs_sketch_last_' + sv) || ''; }catch(e){}
   const pick = SK.pages.find(p=>p.id === pageId) || SK.pages.find(p=>p.id === last) || SK.pages[SK.pages.length - 1];
@@ -4741,6 +4745,8 @@ function sketchClose(){
   if(s.stroke) sketchStrokeEnd(true);   // 書いている途中で画面が変わっても、書いた分は残す
   if(s.page && s.map){ sketchViewKeep(); if(window.WRITE_OK && !window.READ_ONLY) sketchEnqueue(s.page); }   // 見た位置を残す
   SK = null;
+  // 書いている間は送らず、離れるときにまとめて予約する（書くたびに全部の下書きを送ると重い）
+  if(s.changed && typeof scheduleCloud === 'function') scheduleCloud();
   sketchDetach(s);
   if(s.meTimer){ clearInterval(s.meTimer); s.meTimer = null; }
   if(s.map){ if(typeof mapObj !== 'undefined' && s.map === mapObj) destroyMap(); else { try{ s.map.remove(); }catch(e){} } s.map = null; }
@@ -4754,7 +4760,7 @@ function sketchCanWrite(){
 function sketchNew(kind){
   if(!SK || SK.loading || !sketchCanWrite()) return;
   const now = nowISO();
-  const n = SK.pages.length + 1;
+  const n = SK.pages.reduce((m, p)=>Math.max(m, Number(p.no) || 0), 0) + 1;   // 途中の1枚を消しても番号が重ならない
   let view = null;
   if(kind === 'map'){
     // 地図の1枚目の位置: 今見ている地図の下書き → 今いる場所 → この調査の記録 → 札幌
@@ -4786,18 +4792,46 @@ function sketchPageSelSync(){
   sel.innerHTML = SK.pages.length ? SK.pages.map(p=>`<option value="${esc(p.id)}"${SK.page && SK.page.id === p.id ? ' selected' : ''}>${esc(sketchPageLabel(p))}</option>`).join('')
     : '<option value="">（まだありません）</option>';
   sel.disabled = !SK.pages.length;
+  const del = document.getElementById('skDel'); if(del) del.disabled = !SK.page;
+}
+/* いま開いている1枚をごみ箱へ（ホームの「ごみ箱」から戻せる） */
+async function sketchDelete(){
+  if(!SK || SK.loading || SK.stroke || !SK.page || !sketchCanWrite()) return;
+  const me = SK, p = SK.page;
+  if(!confirm('この下書き「' + sketchPageLabel(p) + '」を消します。よろしいですか？（あとで「ごみ箱」から戻せます）')) return;
+  const was = p.updated_at;
+  me.loading = true;   // 消し終わるまで、書く・切り替える・新しい1枚を受け付けない
+  p.deleted_at = p.updated_at = nowISO();
+  sketchRevMark(); me.changed = true;
+  const ok = await sketchEnqueue(p);
+  if(!ok){ delete p.deleted_at; p.updated_at = was; }   // 断りは sketchEnqueue が出している
+  if(SK !== me) return;
+  me.loading = false;
+  if(!ok) return;
+  const i = me.pages.indexOf(p);
+  me.pages.splice(i, 1);
+  sketchMapDrop(); me.page = null; me.undo = [];
+  const next = me.pages[Math.min(i, me.pages.length - 1)];
+  if(next) sketchShow(next.id); else sketchEmptyShow(true);
+  sketchBarSync();
+  toast('下書きをごみ箱に入れました');
+}
+/* 出している地図を片付ける */
+function sketchMapDrop(){
+  sketchDetach(SK);
+  if(SK.map){ if(SK.map === mapObj) destroyMap(); else { try{ SK.map.remove(); }catch(e){} } SK.map = null; }
+  if(SK.meTimer){ clearInterval(SK.meTimer); SK.meTimer = null; }
+  SK.layers = new Map(); SK.me = null;
 }
 /* 1枚を地図に出す（地図は1枚ごとに作り直す。地図と白紙で座標の仕組みが違うため） */
 function sketchShow(id){
   if(!SK || SK.loading) return;
   const p = SK.pages.find(x=>x.id === id); if(!p) return;
   if(SK.stroke) sketchStrokeEnd(true);
-  // 前の1枚の見た位置を残してから壊す（保存もする。v248 再監査 Major）
-  if(SK.page && SK.map){ sketchViewKeep(); sketchSave(SK.page); }
-  sketchDetach(SK);
-  if(SK.map){ if(SK.map === mapObj) destroyMap(); else { try{ SK.map.remove(); }catch(e){} } SK.map = null; }
-  if(SK.meTimer){ clearInterval(SK.meTimer); SK.meTimer = null; }
-  SK.layers = new Map(); SK.undo = []; SK.me = null;
+  // 前の1枚の見た位置を残してから壊す（保存もする。v248 再監査 Major）。
+  // 見ただけでは updated_at を進めない（進めると、別の端末で書き足した新しい中身に勝ってしまう。v250）
+  if(SK.page && SK.map){ sketchViewKeep(); if(window.WRITE_OK && !window.READ_ONLY) sketchEnqueue(SK.page); }
+  sketchMapDrop(); SK.undo = [];
   SK.page = p;
   try{ localStorage.setItem('bs_sketch_last_' + SK.sv, p.id); }catch(e){}
   sketchEmptyShow(false);
@@ -4873,7 +4907,7 @@ function sketchAttach(m){
   const el = m.getContainer();
   const h = {};
   h.down = (e)=>{
-    if(!SK || SK.map !== m) return;
+    if(!SK || SK.map !== m || SK.loading) return;
     if(e.target && e.target.closest && e.target.closest('.leaflet-control')) return;   // 地図のボタンはそのまま
     if(e.pointerType === 'touch') SK.touches.add(e.pointerId);
     const st = SK.stroke;
@@ -5017,7 +5051,7 @@ function sketchEraseAt(p){
   }
 }
 function sketchUndo(){
-  if(!SK || !SK.page || SK.stroke) return;
+  if(!SK || !SK.page || SK.stroke || SK.loading) return;
   const u = SK.undo.pop(); if(!u){ toast('戻せる操作はありません'); return; }
   if(!sketchCanWrite()){ SK.undo.push(u); return; }
   const list = SK.page.strokes;
@@ -5042,6 +5076,7 @@ function sketchSave(p){
   if(!(window.WRITE_OK && !window.READ_ONLY)) return;
   if(SK.page === p) sketchViewKeep();
   p.updated_at = nowISO();
+  sketchRevMark(); SK.changed = true;
   sketchEnqueue(p);
 }
 function sketchColor(c){ if(!SK) return; SK.color = c; SK.tool = 'pen'; sketchBarSync(); }
@@ -5057,6 +5092,191 @@ function sketchBarSync(){
   const fg = document.getElementById('skFg'); if(fg) fg.classList.toggle('on', !!SK.finger);
   const un = document.getElementById('skUn'); if(un) un.disabled = !SK.undo.length;
   const wrap = document.getElementById('skWrap'); if(wrap) wrap.classList.toggle('sk-erasing', SK.tool === 'erase');
+}
+/* ---------- 下書き帳の控え（v250）: バックアップ・クラウド保存・ごみ箱・端末間の同期 ----------
+   - 全部のバックアップ（手動・フォルダ・クラウドの「丸ごと」）: sketches に全部の下書きを入れる
+   - 自動保存: 記録のファイルには混ぜず、下書きだけの別ファイルで送る。同期の受け手は 20MB を超える
+     記録ファイルを丸ごと拒否するため、筆跡で太らせると記録の同期まで止まる。変わったときだけ送る
+   - 読み戻し: 手動の取り込みは記録と同じく「控えの中身で置き換える」。同期は updated_at の新しい方を残す
+   - 完全削除は記録と同じ墓標（bs_tombstones）に id を残す。墓標より古い下書きは戻さない */
+function sketchRev(){ return localStorage.getItem('bs_sketch_rev') || '0'; }
+function sketchRevMark(){ try{ localStorage.setItem('bs_sketch_rev', nowISO() + '-' + Math.random().toString(36).slice(2, 8)); }catch(e){} }
+// 送り先ごとの「どこまで送ったか」{cloud, fs, gdrive}
+function sketchSentLoad(){ try{ const m = JSON.parse(localStorage.getItem('bs_sketch_sent') || '{}');
+  return (m && typeof m === 'object' && !Array.isArray(m)) ? m : {}; }catch(e){ return {}; } }
+function sketchSentMark(dest, v){ try{ const m = sketchSentLoad(); if(v == null) delete m[dest]; else m[dest] = v;
+  localStorage.setItem('bs_sketch_sent', JSON.stringify(m)); }catch(e){} }
+// 全部の下書き（ごみ箱の分も）。並んでいる保存が終わってから読む。読めなければ例外（空と取り違えない）
+async function sketchAll(){ return (await sketchQueue(()=>SketchDB.all())) || []; }
+function sketchFile(pages){ return { app:'bird_survey', kind:'sketch', version:6, exported_at:nowISO(), sketches:pages }; }
+// 1枚の検査（取り込み・同期で共通）。通らない1枚は入れずに数える
+function sketchPageOk(p){
+  const num = x=>typeof x === 'number' && isFinite(x);
+  if(!p || typeof p !== 'object' || Array.isArray(p) || !okUuid(p.id) || !okUuid(p.sv)) return false;
+  if(p.kind !== 'map' && p.kind !== 'paper') return false;
+  if(!okTime(p.created_at) || !okTime(p.updated_at) || !okTime(p.deleted_at)) return false;
+  if(p.view != null && (typeof p.view !== 'object' || Array.isArray(p.view))) return false;
+  return Array.isArray(p.strokes) && p.strokes.every(s=>s && typeof s === 'object' && okUuid(s.id)
+    && typeof s.c === 'string' && /^#[0-9a-f]{3,8}$/i.test(s.c) && num(s.w) && (s.z == null || num(s.z))
+    && okTime(s.t0) && okTime(s.t1)
+    && Array.isArray(s.p) && s.p.length > 0 && s.p.every(q=>Array.isArray(q) && q.length === 2 && num(q[0]) && num(q[1])));
+}
+const sketchStamp = p=>String(p.updated_at || p.created_at || '');
+/* 受け取った下書きを入れる。mode: 'import'＝控えで置き換える／'sync'＝新しい方を残す。1つの取引で全部入れる（途中まで入った姿を残さない） */
+async function sketchApply(list, mode){
+  if(!writeAllowed()) throw new Error('write not allowed');
+  const t = { put:0, same:0, gone:0, nosurvey:0, broken:0, busy:0 };
+  const tombs = tombstonesForWrite(); if(!tombs) throw new Error('削除記録を読み取れません');
+  const ts = new Map(tombs.map(x=>[x.uuid, x.at]));
+  const have = new Set(DB.loadRaw(DB.key.sv).map(x=>x && x.uuid));
+  const cand = [];
+  for(const p of list){
+    if(!sketchPageOk(p)){ t.broken++; continue; }
+    if(ts.has(p.id) && String(ts.get(p.id)) >= sketchStamp(p)){ t.gone++; continue; }
+    if(!have.has(p.sv)){ if(ts.has(p.sv)) t.gone++; else t.nosurvey++; continue; }
+    cand.push(p);
+  }
+  if(!cand.length) return t;
+  await sketchQueue(()=>SketchDB._do('readwrite', st=>{
+    const rq = st.getAll();
+    rq.onsuccess = ()=>{
+      const mine = new Map((rq.result || []).map(p=>[p.id, p]));
+      for(const p of cand){
+        const m = mine.get(p.id);
+        if(mode === 'sync'){
+          if(SK && SK.sv === p.sv){ t.busy++; continue; }   // 開いている下書き帳には割り込まない（次の同期で受け取る）
+          if(m ? sketchStamp(m) >= sketchStamp(p) : p.deleted_at){ t.same++; continue; }
+          st.put(p); t.put++; continue;
+        }
+        // ごみ箱から控えで戻したときは更新日時を今にする（古いままだと、別の端末に残る「消した印」に負けてまた消える）
+        st.put(m && m.deleted_at && !p.deleted_at ? Object.assign({}, p, {updated_at:nowISO()}) : p); t.put++;
+      }
+    };
+    return rq;
+  }));
+  if(t.put) sketchRevMark();
+  return t;
+}
+// 取り込みの結果を言葉にする
+function sketchTallyText(t){
+  const a = [`下書き帳: ${t.put}枚を取り込みました`];
+  if(t.gone) a.push(`完全に削除した ${t.gone}枚は戻していません`);
+  if(t.nosurvey) a.push(`調査が無い ${t.nosurvey}枚は入れていません（先に調査の記録を取り込んでください）`);
+  if(t.broken) a.push(`壊れていた ${t.broken}枚は入れていません`);
+  return a.join('\n');
+}
+/* ごみ箱 */
+async function sketchRestore(id){
+  if(!writeAllowed()) return;
+  try{
+    await sketchQueue(()=>SketchDB._do('readwrite', st=>{ const rq = st.get(id);
+      rq.onsuccess = ()=>{ const p = rq.result; if(!p) return; delete p.deleted_at; p.updated_at = nowISO(); st.put(p); };
+      return rq; }));
+  }catch(e){ toast('復元できませんでした（空き容量を確認してください）'); return; }
+  sketchRevMark(); if(typeof scheduleCloud === 'function') scheduleCloud();
+  toast('復元しました'); sketchTrashRedraw();
+}
+// 待っている間に別の画面へ移っていたら描き直さない（入力中の内容を消さないため）
+function sketchTrashRedraw(){ if((STACK[STACK.length-1]||{}).name === 'trash') render(); }
+// 条件に合う下書きを完全に消す。墓標が書けない分は消さない（他の端末から戻ってきてしまうため）。全部消せたら true
+async function sketchPurge(match){
+  if(!writeAllowed()) return false;
+  try{
+    const pages = (await sketchAll()).filter(match); if(!pages.length) return true;
+    const before = localStorage.getItem('bs_tombstones');
+    for(const p of pages){ if(!tombstoneAdd(p.id)){ sketchTombBack(before, pages); return false; } }
+    try{ await sketchQueue(()=>SketchDB._do('readwrite', st=>{ pages.forEach(p=>st.delete(p.id)); })); }
+    catch(e){ sketchTombBack(before, pages); return false; }
+    sketchRevMark(); if(typeof scheduleCloud === 'function') scheduleCloud();
+    return true;
+  }catch(e){ try{ console.error('sketch purge', e); }catch(_){} return false; }
+}
+// 消せなかったときは、今回足した下書きの墓標だけを元へ戻す（待っている間に増えた別の墓標は残す）
+function sketchTombBack(before, pages){
+  const ids = new Set(pages.map(p=>p.id)); let old = []; try{ old = JSON.parse(before || '[]'); }catch(e){}
+  const now = tombstonesForWrite(); if(!now) return;
+  tombstonesSave(now.filter(t=>!ids.has(t.uuid)).concat(old.filter(t=>ids.has(t.uuid))));
+}
+async function sketchPurgeItem(id){
+  if(!writeAllowed()) return;
+  if(!confirm('完全に削除すると元に戻せません。よろしいですか？')) return;
+  const ok = await sketchPurge(p=>p.id === id);
+  toast(ok ? '完全に削除しました' : '下書きを完全に削除できませんでした。もう一度お試しください', ok ? 2000 : 6000);
+  sketchTrashRedraw();
+}
+// 同期で完全削除が届いたあとの片付け（墓標のある下書きと、完全に削除された調査の下書き）
+async function sketchSweep(){
+  const ts = new Map(tombstonesList().map(x=>[x.uuid, x.at]));
+  const have = new Set(DB.loadRaw(DB.key.sv).map(x=>x && x.uuid));
+  return sketchPurge(p=>p && ((ts.has(p.id) && String(ts.get(p.id)) >= sketchStamp(p)) || (!have.has(p.sv) && ts.has(p.sv))));
+}
+// ごみ箱の画面に下書きの分を足す（置き場が別で、読み終わるのを待つため後から入れる）
+async function sketchTrashFill(others){
+  const gen = _navGen; let list = null;
+  try{ list = (await sketchAll()).filter(p=>p && p.deleted_at && okUuid(p.id) && Array.isArray(p.strokes)); }catch(e){}
+  const box = $('#trSketch'); if(gen !== _navGen || !box) return;
+  if(list && list.length) box.innerHTML = `<h3 class="muted small">下書き帳（${list.length}）</h3>` + list.map(p=>{ const s = DB.survey(p.sv); return `<div class="card">
+      <div style="font-weight:700;">📝 ${esc(sketchPageLabel(p))}</div>
+      <div class="small muted">${esc(s ? (s.name || '(無題の調査)') + (s.deleted_at ? '（調査もごみ箱の中）' : '') : '')}</div>
+      <div class="row" style="margin-top:10px; gap:8px;">
+        ${roBtn(`<button class="btn" style="flex:1;" onclick="sketchRestore('${p.id}')">↩ 復元</button>
+        <button class="btn danger" style="flex:1;" onclick="sketchPurgeItem('${p.id}')">完全に削除</button>`)}
+      </div></div>`; }).join('');
+  else if(!list) box.innerHTML = '<div class="note">下書き帳のごみ箱を読み込めませんでした。</div>';
+  const any = others || !!(list && list.length);
+  $('#trTail').style.display = any ? '' : 'none';
+  $('#trEmpty').style.display = any || !list ? 'none' : ''; $('#trEmpty').textContent = 'ごみ箱は空です。';
+}
+/* 送る。前に送ったときから変わっていなければ送らない（force＝手で押したときは必ず送る） */
+async function sketchSend(dest, key, force, fn){
+  const rev = sketchRev() + '|' + key, sent = sketchSentLoad()[dest];   // 先に控える（送っている間に書いた分は次に送る）
+  if(!force && sent === rev) return;
+  const pages = await sketchAll();
+  if(!pages.length && !sent) return;   // 一度も使っていない
+  if(backupBlocked()){ _backupPending = true; return; }
+  if(await fn(pages) !== false) sketchSentMark(dest, rev);
+}
+function sketchCloudSend(force){ const c = cloudCfg(); if(!c.url) return Promise.resolve();
+  return sketchSend('cloud', c.url, force, pages=>cloudPost('sketch', sketchFile(pages), {noStamp:true})); }
+function sketchFsSave(force){ if(!_fsDir) return Promise.resolve();
+  return sketchSend('fs', _fsDir.name || '', force, async pages=>{
+    const json = JSON.stringify(sketchFile(pages));
+    const ok = await fsWrite('birdsurvey_sketch_latest.json', json);
+    await fsWrite('birdsurvey_sketch_' + dateValue().replace(/-/g, '') + '.json', json).catch(()=>{});
+    return ok; }); }
+function sketchDriveSend(token, force){
+  return sketchSend('gdrive', deviceId(), force, pages=>gdrivePush('sketch', sketchFile(pages.filter(sketchPageOk)), token, sketchFile(pages), {noStamp:true})); }
+/* ドライブの別端末の下書きを受け取る。記録を取り込んだ後に呼ぶ（調査が無い下書きは入れないため） */
+const SK_SYNC_MAX = 200000000;
+function sketchSyncName(){ return 'birdsurvey_sketchsync_' + deviceId() + '.json'; }
+function sketchSeenLoad(){ try{ const m = JSON.parse(localStorage.getItem('bs_sketch_seen') || '{}');
+  return (m && typeof m === 'object' && !Array.isArray(m)) ? m : {}; }catch(e){ return {}; } }
+function sketchSeenMark(id, at){ try{ const m = sketchSeenLoad(); m[id] = at; localStorage.setItem('bs_sketch_seen', JSON.stringify(m)); }catch(e){} }
+async function sketchDrivePull(token){
+  const out = { done:0, failed:0 };
+  const folderId = await gdriveEnsureFolder(token);
+  const q = encodeURIComponent("name contains 'birdsurvey_sketchsync_' and '" + folderId + "' in parents and trashed=false");
+  const files = []; let pageToken = '';
+  do{
+    const res = await gdriveFetch('drive/v3/files?spaces=drive&pageSize=100&fields=nextPageToken,files(id,name,modifiedTime)&q=' + q
+      + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''), {}, token);
+    files.push(...(res.files || [])); pageToken = res.nextPageToken || '';
+  }while(pageToken);
+  const seen = sketchSeenLoad();
+  for(const f of files){
+    if(!/^birdsurvey_sketchsync_[\w-]+\.json$/.test(f.name) || f.name === sketchSyncName() || !f.modifiedTime || seen[f.id] === f.modifiedTime) continue;
+    try{
+      const txt = await (await gdriveFetchRaw('drive/v3/files/' + f.id + '?alt=media', token)).text();
+      if(txt.length > SK_SYNC_MAX) throw new Error('下書きの同期ファイルが大きすぎます');
+      const d = JSON.parse(txt);
+      if(!d || d.app !== 'bird_survey' || d.kind !== 'sketch' || !Array.isArray(d.sketches)) throw new Error('下書きの同期ファイルの形式が不正です');
+      const t = await sketchApply(d.sketches, 'sync');
+      out.done += t.put;
+      if(!t.nosurvey && !t.busy) sketchSeenMark(f.id, f.modifiedTime);   // 入れられなかった分があれば、次にもう一度見る
+    }catch(e){ out.failed++; try{ console.error('sketch pull', e); }catch(_){} }
+  }
+  if(out.done && typeof scheduleCloud === 'function') scheduleCloud();
+  return out;
 }
 /* ---------- 描くモード（✏ 描く）。観察の地図・飛翔の地図で共用 ----------
    状態: 'idle'（待機）／'draw'（1本のペン・指でなぞっている）／'gesture'（2本指の操作中）。
@@ -14364,7 +14584,7 @@ SCREENS.trash = ()=>{
   ];
   const total=groups.reduce((n,g)=>n+g.items.length,0);
   return { title:'ごみ箱',
-    html: total? `
+    html:`
       ${groups.filter(g=>g.items.length).map(g=>`
         <h3 class="muted small">${g.label}（${g.items.length}）</h3>
         ${g.items.map(x=>`<div class="card">
@@ -14374,11 +14594,16 @@ SCREENS.trash = ()=>{
             ${roBtn(`<button class="btn" style="flex:1;" onclick="restoreItem('${g.k}','${x.uuid}')">↩ 復元</button>
             <button class="btn danger" style="flex:1;" onclick="purgeItem('${g.k}','${x.uuid}')">完全に削除</button>`)}
           </div></div>`).join('')}`).join('')}
+      <div id="trSketch"></div>
+      <div id="trEmpty" class="empty"${total?' style="display:none"':''}>確認しています…</div>
+      <div id="trTail"${total?'':' style="display:none"'}>
       <div class="divider"></div>
       ${roBtn(`<button class="btn danger" onclick="purgeAll()">ごみ箱を空にする（完全削除）</button>`)}
       <div class="sp"></div>
-      <div class="note">「復元」で元に戻せます。「完全に削除」すると取り消せません。調査を復元・完全削除すると、ひも付く観察記録・メモ・仮説もまとめて処理します。</div>
-    ` : '<div class="empty">ごみ箱は空です。</div>'
+      <div class="note">「復元」で元に戻せます。「完全に削除」すると取り消せません。調査を復元・完全削除すると、ひも付く観察記録・メモ・仮説・下書き帳もまとめて処理します（1枚ずつ消した下書きは、調査を復元してもごみ箱に残ります）。</div>
+      </div>
+    `,
+    onMount:()=>{ sketchTrashFill(total>0); }
   };
 };
 function restoreItem(k,u){
@@ -14405,7 +14630,7 @@ function restoreItem(k,u){
 }
 function purgeItem(k,u){
   if(!writeAllowed()) return;
-  if(!confirm('完全に削除すると元に戻せません。'+(k===DB.key.sv?'この調査の「聞こえた鳥」（鳴き声AI）の記録と声も消えます。':'')+'よろしいですか？')) return;
+  if(!confirm('完全に削除すると元に戻せません。'+(k===DB.key.sv?'この調査の「聞こえた鳥」（鳴き声AI）の記録と声、下書き帳も消えます。':'')+'よろしいですか？')) return;
   if(k===DB.key.sv){
     DB.load(DB.key.ob).filter(o=>o.survey_uuid===u).forEach(o=>DB.hardDelete(DB.key.ob,o.uuid));
     DB.load(DB.key.nt).filter(n=>n.survey_uuid===u).forEach(n=>DB.hardDelete(DB.key.nt,n.uuid));
@@ -14419,21 +14644,23 @@ function purgeItem(k,u){
   }
   const okDel=DB.hardDelete(k,u); mediaGcAll(); render();
   // 調査を消せたときは、その調査の聞こえた鳥（端末内だけの記録と声）も消す。消し終わったのを確かめてから「完全に削除しました」と言う
-  if(k===DB.key.sv && okDel){ aiDeleteSurveys([u]).then(ok=>toast(ok?'完全に削除しました'
+  if(k===DB.key.sv && okDel){ Promise.all([aiDeleteSurveys([u]), sketchPurge(p=>p.sv===u)]).then(([ok,okSk])=>toast(!okSk?'調査は削除しましたが、下書き帳を消せませんでした。アプリを開き直すと、もう一度片付けます'
+    :ok?'完全に削除しました'
     :'調査は削除しましたが、「聞こえた鳥」の記録が残っています。ホームの「資料・データの管理」→「鳴き声AI」から消せます', ok?2000:8000)); return; }
   toast('完全に削除しました');
 }
 function purgeAll(){
   if(!writeAllowed()) return;
-  if(!confirm('ごみ箱の中身をすべて完全に削除します。元に戻せません。調査の「聞こえた鳥」（鳴き声AI）の記録と声も消えます。よろしいですか？')) return;
+  if(!confirm('ごみ箱の中身をすべて完全に削除します。元に戻せません。調査の「聞こえた鳥」（鳴き声AI）の記録と声、下書き帳も消えます。よろしいですか？')) return;
   const svs=DB.deleted(DB.key.sv).map(x=>x.uuid);
   [DB.key.sv,DB.key.ob,DB.key.nt,DB.key.hy,DB.key.hr,DB.key.fl].forEach(k=>
     DB.deleted(k).forEach(x=>DB.hardDelete(k,x.uuid)));
   mediaGcAll(); render();
   const gone=svs.filter(u=>!DB.survey(u));   // 実際に消せた調査の分だけ
-  if(!gone.length){ toast('ごみ箱を空にしました'); return; }
-  aiDeleteSurveys(gone).then(ok=>toast(ok?'ごみ箱を空にしました'
-    :'ごみ箱は空にしましたが、「聞こえた鳥」の記録が残っています。ホームの「資料・データの管理」→「鳴き声AI」から消せます', ok?2000:8000));
+  Promise.all([aiDeleteSurveys(gone), sketchPurge(p=>p.deleted_at || gone.includes(p.sv))]).then(([ok,okSk])=>{
+    sketchTrashRedraw();   // 下書きの分が消えた姿にする
+    toast(!okSk?'ごみ箱の下書き帳を消せませんでした。もう一度お試しください':ok?'ごみ箱を空にしました'
+    :'ごみ箱は空にしましたが、「聞こえた鳥」の記録が残っています。ホームの「資料・データの管理」→「鳴き声AI」から消せます', ok&&okSk?2000:8000); });
 }
 
 /* ============================================================
@@ -15757,7 +15984,8 @@ async function buildFullBackup(opts){
   const out={ app:'bird_survey', version:6, exported_at:nowISO(),
     surveys:c.surveys, observations:c.observations, notes:c.notes,
     hypotheses:c.hypotheses, hyp_results:c.hyp_results, flights:c.flights,
-    recent:DB.recentSpecies(), myguide:myguideList(), tombstones:tombstonesList(), audio, media };
+    recent:DB.recentSpecies(), myguide:myguideList(), tombstones:tombstonesList(), audio, media,
+    sketches:await sketchAll() };   // 下書き帳（v250）。読めなければ例外で中止（欠けた控えを「全部」として書かない）
   if(opts.withAi) out.ai=await aiBackupPart();
   return out;
 }
@@ -15781,7 +16009,7 @@ async function fsPerm(mode){ if(!_fsDir) return 'no';
 async function pickBackupFolder(){
   if(!fsSupported()){ toast('この端末では使えません（PCのChrome/Edgeで）'); return; }
   try{ const h=await window.showDirectoryPicker({mode:'readwrite'}); _fsDir=h; await kvPut('fsdir',h);
-    toast('保存フォルダを設定しました'); await fsBackupRecords(); renderQuiet();
+    toast('保存フォルダを設定しました'); await fsBackupRecords(); await sketchFsSave(true).catch(()=>{}); renderQuiet();
   }catch(e){ /* キャンセル等 */ }
 }
 async function clearBackupFolder(){ _fsDir=null; try{ await kvPut('fsdir',null); }catch(e){} toast('フォルダ設定を解除しました'); render(); }
@@ -15896,6 +16124,8 @@ function autoBackupRecords(){
     await cloudBackupRecords().catch(()=>{});
     await fsBackupRecords().catch(()=>{});
     await gdriveBackupRecords().catch(()=>{});
+    await sketchCloudSend().catch(()=>{});
+    await sketchFsSave().catch(()=>{});
     if(gen0!==BACKUP_GEN){ _backupPending=true; }   // 実行中に取引が始まった＝最新内容での再実行を予約
   });
 }
@@ -15911,7 +16141,7 @@ function scheduleCloud(){ if(!backupConfigured()) return;
     autoBackupRecords();
   }, 6000); }
 function cloudSyncNow(){ if(!cloudCfg().url){ toast('先にクラウド保存先を設定してください'); return; }
-  backupRunStrict(()=>cloudBackupRecords())
+  backupRunStrict(async ()=>{ const r=await cloudBackupRecords(); if(r && r.sent) await sketchCloudSend(true); return r; })
     .then(r=>{ if(r && r.sent) toast('記録をクラウドに送信しました（受領確認はできません）');
       else toast('いまは保存の処理中のため送れませんでした。少し待ってからもう一度押してください', 5000);
       renderQuiet(); })
@@ -16166,6 +16396,9 @@ async function gdrivePush(kind, dataObj, token, dailyObj, opts){
         dailyObj?JSON.stringify(dailyObj):json, token);
       // 自分が保存したファイルは「確認済み」にする（新着チェックが自分の保存に反応しないように）
       if(up && up.id && up.modifiedTime) syncSeenMark(up.id, up.modifiedTime);
+    }else if(kind==='sketch'){   // 下書き帳も記録と同じ分け方（自分専用の同期用＋端末別の日次控え）
+      await gdriveUpsertFile(folderId, sketchSyncName(), json, token);
+      await gdriveUpsertFile(folderId, 'birdsurvey_sketch_'+ymd+'_'+deviceId().slice(0,8)+'.json', JSON.stringify(dailyObj), token);
     }else{
       await gdriveUpsertFile(folderId, 'birdsurvey_'+kind+'_latest.json', json, token);
       await gdriveUpsertFile(folderId, 'birdsurvey_'+kind+'_'+ymd+'.json', json, token);
@@ -16191,6 +16424,7 @@ async function gdriveBackupRecords(){
   // 送信直前にも取引が始まっていないかを確かめる（途中の姿を配らない）
   if(gen0!==BACKUP_GEN || backupBlocked()){ _backupPending=true; return; }
   await gdrivePush('records', buildRecordsBackup({onlyValid:true}), token, buildRecordsBackup(), {noStamp:true});
+  await sketchDriveSend(token).catch(()=>{ try{ toast('下書き帳のアップロードに失敗しました（次の保存時に自動で再試行します）'); }catch(_){} });
   if(gen0!==BACKUP_GEN){ _backupPending=true; return; }   // 送信中に取引が始まった＝最新内容の再送を予約（時刻は更新しない）
   localStorage.setItem('bs_gdrive_last', nowISO());
 }
@@ -16223,6 +16457,8 @@ async function gdriveSyncFull(){
     const extra=await gdrivePullMedia(token, {});   // 新着が無くても、過去に取りこぼした写真・録音を再取得
     const up=await gdrivePushMedia(token, {});      // 写真・録音を先に上げてから、参照する記録JSONを上げる
     await gdrivePush('records', buildRecordsBackup({onlyValid:true}), token, buildRecordsBackup());
+    const sk=await sketchDrivePull(token);          // 下書き帳は記録を取り込んだ後（調査が無い下書きは入れられないため）
+    await sketchDriveSend(token, true);
     const got=(pulled?pulled.media.done:0)+extra.done;
     const miss=(pulled?pulled.media.miss:0)+extra.miss;
     // 何がどれだけ保存されたかを具体的に示す（調査・観察の件数はこの端末の現在数）
@@ -16230,8 +16466,11 @@ async function gdriveSyncFull(){
     if(pulled && pulled.changed) parts.push(`別端末から取り込み${pulled.changed}件`);
     if(got) parts.push(`写真・録音の受信${got}件`);
     if(up.done) parts.push(`写真・録音のアップロード${up.done}件`);
+    const skGot=sk.done+((pulled&&pulled.sketch)||0);
+    if(skGot) parts.push(`下書きの受信${skGot}枚`);
     let msg='同期しました：'+parts.join('／');
     if(miss) msg+=`（未受信${miss}件は相手の端末の同期待ち）`;
+    if(sk.failed) msg+=`※下書き帳の${sk.failed}ファイルを読み込めませんでした`;
     if(pulled && pulled.skipped) msg+=`※${pulled.skipped}ファイルは壊れているためスキップ（保存した端末での点検・修復が必要）`;
     toast(msg, 4000); renderQuiet();
   }catch(e){ toast('同期に失敗: '+(e.message||e)); }
@@ -16274,6 +16513,7 @@ async function gdriveConfirmOwner(token){
   const owner=(gdriveCfg().clientId||'')+'|'+email;
   if((localStorage.getItem('bs_sync_owner')||'')!==owner){
     localStorage.removeItem('bs_sync_seen'); localStorage.removeItem('bs_sync_declined'); localStorage.removeItem('bs_sync_invalid');
+    localStorage.removeItem('bs_sketch_seen'); sketchSentMark('gdrive', null);
     try{ await kvPut('gdrive_media_map', {audio:{},media:{}}); }catch(e){ return false; }
     try{ localStorage.setItem('bs_sync_owner', owner); }catch(e){ return false; }
   }
@@ -16607,7 +16847,9 @@ async function gdrivePullAll(files, token){
     }
     if(skipped===targets.length && lastErr) throw lastErr;   // 全滅なら従来どおり失敗として知らせる
     const md=await gdrivePullMedia(token, {}).catch(()=>({done:0,miss:0}));
-    return {changed, media:md, skipped};
+    await sketchSweep().catch(()=>{});
+    const sk=await sketchDrivePull(token).catch(()=>({done:0}));   // 下書き帳は調査の記録が入ってから
+    return {changed, media:md, skipped, sketch:sk.done};
   });
 }
 // 起動時：別端末からの新しい保存が無いか確認して、あれば取り込みを提案する（サインイン中だけ・失敗は静かに）。
@@ -16627,7 +16869,7 @@ async function gdriveStartupCheck(){
         // ユーザーがOKした後の失敗は黙らず知らせる（確認前の通信エラー等は外側のcatchで静かに流す）
         try{
           const r=await gdrivePullAll(targets, token);
-          if(r) toast(`ドライブから読み込みました：記録の取り込み${r.changed}件／写真・録音${r.media.done}件`
+          if(r) toast(`ドライブから読み込みました：記録の取り込み${r.changed}件／写真・録音${r.media.done}件`+(r.sketch?`／下書き${r.sketch}枚`:'')
             +(r.skipped?`（${r.skipped}ファイルは壊れているためスキップ。保存した端末での点検・修復が必要です）`:''), r.skipped?6000:4000);
           pulledNow=true;
           // 取り込み中に入力・録音・音声認識を始めていたら画面を作り直さない（未保存の内容・聞き取りが消えるため）
@@ -16645,6 +16887,8 @@ async function gdriveStartupCheck(){
       const md=await gdrivePullMedia(token, {}).catch(()=>null);
       if(md && md.done){ toast(`写真・録音${md.done}件を取り込みました`+(md.miss?`（あと${md.miss}件は相手の端末の同期待ち）`:''));
         renderQuiet(); }   // 入力・録音・音声認識中は画面を作り直さない（未保存の内容が消えるため）
+      const sk=await gdriveSerial(()=>sketchDrivePull(token)).catch(()=>null);
+      if(sk && sk.done) toast(`下書き${sk.done}枚を取り込みました`);
     }
   }catch(e){ try{ console.error('sync check failed', e); }catch(_){} }
 }
@@ -17049,7 +17293,7 @@ SCREENS.cloud = ()=>{
       <div class="note">下のコードを長押し/選択でコピーできます。</div>
       <pre style="white-space:pre-wrap; word-break:break-all; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:10px; font-size:12px; overflow:auto;">${esc(APPS_SCRIPT_CODE)}</pre>
       <div class="divider"></div>
-      <div class="note"><b>復元のしかた</b>：機種変や紛失のときは、Googleドライブの「鳥類調査バックアップ」フォルダから <code>birdsurvey_full_latest.json</code>（または records）をダウンロードし、ホーム「⤒ インポート」で取り込みます。</div>
+      <div class="note"><b>復元のしかた</b>：機種変や紛失のときは、Googleドライブの「鳥類調査バックアップ」フォルダから <code>birdsurvey_full_latest.json</code>（または records）をダウンロードし、ホーム「⤒ インポート」で取り込みます。records には下書き帳が入っていないので、<code>birdsurvey_sketch_…json</code> も続けて取り込んでください（full には入っています）。</div>
     `,
     onMount:()=>{ if(gdriveCfg().clientId) syncStatusFill(); }};
 };
@@ -17072,7 +17316,7 @@ SCREENS.exportHub = ()=>{
           <button class="btn" onclick="exportSurveysCSV(DB.surveys(),'BirdSurvey_all')">📋 調査の一覧CSV</button>
         </div>
         <div class="sp"></div>
-        <button class="btn primary" onclick="exportBackup()">💾 JSONバックアップ（全データ・録音・写真・鳴き声AI含む）</button>
+        <button class="btn primary" onclick="exportBackup()">💾 JSONバックアップ（全データ・録音・写真・下書き帳・鳴き声AI含む）</button>
       </div>
       <h3 class="muted small">調査ごとに書き出し</h3>
       ${surveys.length? surveys.map(s=>`<div class="card tap" onclick="nav('exportSurvey','${s.uuid}')">
@@ -17107,7 +17351,7 @@ SCREENS.importHub = ()=>({
   html:`
     <div class="card">
       <h3>JSONバックアップから復元</h3>
-      <p class="small muted">以前書き出した bird_survey_backup_*.json を選ぶと、調査・観察・メモ・録音・写真・動画を取り込みます（同じ記録は上書き）。</p>
+      <p class="small muted">以前書き出した bird_survey_backup_*.json を選ぶと、調査・観察・メモ・録音・写真・動画・下書き帳を取り込みます（同じ記録は上書き）。</p>
       <input type="file" id="impFile" accept="application/json,.json">
       <div class="sp"></div>
       <button class="btn primary" onclick="doImport()">このファイルを取り込む</button>
@@ -17332,6 +17576,13 @@ function doImport(){
     else toast(total? `取り込みました（記録＋メディア${total}件）` : '取り込みました');
     確定した=true;   // ここまで来たら取り込みは成立。以後は後片付けだけ
     rescanLocalData();
+    // 下書き帳（v250）。古いバックアップには無い（そのときは手元の下書きに触らない）。記録の読み込みとは別に終わる
+    if(Array.isArray(d.sketches) && d.sketches.length){
+      let t=null; try{ t=await sketchApply(d.sketches, 'import'); }catch(e){ t=null; }
+      if(!t) alert('下書き帳を読み戻せませんでした（調査の記録は取り込み済みです）');
+      else if(t.gone||t.nosurvey||t.broken) alert(sketchTallyText(t));
+      else toast(`取り込みました（記録＋メディア${total}件＋下書き${t.put}枚）`);
+    }
     // 鳴き声AI（v235）。記録の読み込みとは別に終わる。失敗しても記録の読み込みは取り消さず、結果を別に知らせる
     if(d.ai && typeof d.ai==='object'){
       let t=null; try{ t=await aiRestore(d.ai); }catch(e){ t=null; }
@@ -17992,7 +18243,7 @@ function startApp(){
       return;
     }
     // 掃除が終わってから同期チェック（並行させると、取り込んだ直後の録音・写真を「参照なし」と誤判定して消す恐れがある）
-    mediaGcAll().catch(()=>{}).then(()=>gdriveStartupCheck()); // ドライブに別端末の新しい保存があれば取り込みを提案
+    mediaGcAll().catch(()=>{}).then(()=>sketchSweep()).catch(()=>{}).then(()=>gdriveStartupCheck()); // ドライブに別端末の新しい保存があれば取り込みを提案
   });
 }
 // 書き込みの許可（WRITE_OK）は起動処理の先頭で false に初期化済み。
