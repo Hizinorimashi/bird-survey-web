@@ -1,0 +1,11 @@
+{
+  "name": "bird-survey-web-tests",
+  "private": true,
+  "description": "鳥調査アプリ（bird_survey.html）の自動テスト用。アプリ本体はこのファイルを使わない",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}
